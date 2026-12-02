@@ -19,9 +19,25 @@ vi.mock('../src/features/tenants/tenant-workspace-context', () => ({
   useTenantWorkspace: () => ({
     memberships: [{ tenant: { id: 'tenant-1', name: 'Example Group' } }],
     current: {
-      tenant: { id: authMocks.tenantId, name: 'Example Group', slug: 'example-group', status: 'trialing', enabled_verticals: ['restaurant'] },
+      tenant: {
+        id: authMocks.tenantId,
+        name: 'Example Group',
+        slug: 'example-group',
+        status: 'trialing',
+        enabled_verticals: ['restaurant'],
+      },
       role: 'owner',
-      branch_memberships: [{ branch: { id: 'branch-1', code: 'MAIN', name: 'Main Branch', timezone: 'Africa/Cairo', is_active: true } }],
+      branch_memberships: [
+        {
+          branch: {
+            id: 'branch-1',
+            code: 'MAIN',
+            name: 'Main Branch',
+            timezone: 'Africa/Cairo',
+            is_active: true,
+          },
+        },
+      ],
     },
     selectTenant: vi.fn(),
   }),
@@ -44,9 +60,9 @@ describe('Dashboard App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'لوحة التحكم' })).toBeInTheDocument();
   });
 
-  it('renders all primary navigation entries', () => {
+  it('renders all primary navigation buttons with the correct availability', () => {
     render(<App />);
-    const navigation = screen.getByRole('navigation');
+    const navigation = screen.getByRole('navigation', { name: 'القائمة الرئيسية' });
     const expectedItems = [
       'لوحة التحكم',
       'نقطة البيع',
@@ -59,33 +75,55 @@ describe('Dashboard App', () => {
       'الطابعات',
       'الإعدادات',
     ];
-    expect(within(navigation).getAllByRole('link')).toHaveLength(expectedItems.length);
+
+    expect(within(navigation).getAllByRole('button')).toHaveLength(expectedItems.length);
     for (const item of expectedItems) {
-      expect(within(navigation).getByRole('link', { name: item })).toBeInTheDocument();
+      expect(within(navigation).getByRole('button', { name: item })).toBeInTheDocument();
     }
+
+    expect(within(navigation).getByRole('button', { name: 'لوحة التحكم' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(navigation).getByRole('button', { name: 'المنتجات والكتالوج' })).toBeEnabled();
+    expect(within(navigation).getByRole('button', { name: 'نقطة البيع' })).toBeDisabled();
+    expect(within(navigation).getByRole('button', { name: 'الطلبات والمبيعات' })).toBeDisabled();
   });
 
-  it('renders all dashboard metrics', () => {
+  it('renders the dashboard metrics available in the catalog phase', () => {
     render(<App />);
-    for (const metric of ['إجمالي المبيعات اليوم', 'الطلبات النشطة', 'الفروع النشطة', 'حالة المزامنة']) {
+    for (const metric of [
+      'إجمالي المبيعات اليوم',
+      'الطلبات النشطة',
+      'المنتجات النشطة',
+      'حالة المزامنة',
+    ]) {
       expect(screen.getByText(metric)).toBeInTheDocument();
     }
     expect(screen.getByText('غير متصل')).toBeInTheDocument();
+    expect(screen.queryByText('الفروع النشطة')).not.toBeInTheDocument();
   });
 
-  it('renders all planned platform modules', () => {
-    render(<App />);
+  it('renders the platform modules and their current phase statuses', () => {
+    const { container } = render(<App />);
+    const moduleList = container.querySelector('.module-list');
+    expect(moduleList).not.toBeNull();
+    const moduleListQueries = within(moduleList as HTMLElement);
+
     for (const moduleName of [
-      'إدارة الشركات والفروع',
+      'الشركات والفروع والصلاحيات',
+      'المنتجات والكتالوج',
+      'المخزون',
       'المبيعات ونقطة البيع',
-      'المخزون والكتالوج',
-      'المدفوعات والاسترداد',
-      'الطباعة والمزامنة',
+      'المدفوعات والمزامنة',
     ]) {
-      expect(screen.getByText(moduleName)).toBeInTheDocument();
+      expect(moduleListQueries.getByText(moduleName)).toBeInTheDocument();
     }
-    expect(screen.getByText('قيد التنفيذ')).toBeInTheDocument();
-    expect(screen.getAllByText('المرحلة التالية')).toHaveLength(4);
+
+    expect(moduleListQueries.getByText('الأساس جاهز')).toBeInTheDocument();
+    expect(moduleListQueries.getByText('قيد التنفيذ')).toBeInTheDocument();
+    expect(moduleListQueries.getByText('المرحلة التالية')).toBeInTheDocument();
+    expect(moduleListQueries.getAllByText('لاحقًا')).toHaveLength(2);
   });
 
   it('does not pretend a demo company or demo user is connected', () => {
@@ -95,7 +133,6 @@ describe('Dashboard App', () => {
     expect(screen.getByText('operator@example.test')).toBeInTheDocument();
   });
 });
-
 
 describe('Authenticated dashboard controls', () => {
   it('shows the authenticated email instead of a fake demo user', () => {

@@ -37,10 +37,7 @@ describe('SignInPage', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'دخول إلى المنصة' }).closest('form')!);
 
     await waitFor(() => {
-      expect(mocks.signIn).toHaveBeenCalledWith(
-        'operator@example.test',
-        'correct-horse-battery',
-      );
+      expect(mocks.signIn).toHaveBeenCalledWith('operator@example.test', 'correct-horse-battery');
     });
   });
 
@@ -53,11 +50,21 @@ describe('SignInPage', () => {
     });
 
     render(<SignInPage />);
-
     expect(screen.getByRole('alert')).toHaveTextContent('Invalid login credentials');
   });
-});
 
+  it('lets the user reveal and hide the password', () => {
+    render(<SignInPage />);
+    const password = screen.getByLabelText('كلمة المرور');
+    expect(password).toHaveAttribute('type', 'password');
+
+    fireEvent.click(screen.getByRole('button', { name: 'إظهار كلمة المرور' }));
+    expect(password).toHaveAttribute('type', 'text');
+
+    fireEvent.click(screen.getByRole('button', { name: 'إخفاء كلمة المرور' }));
+    expect(password).toHaveAttribute('type', 'password');
+  });
+});
 
 describe('Sign-up mode', () => {
   it('creates an account through Supabase Auth', async () => {
@@ -72,10 +79,7 @@ describe('Sign-up mode', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'إنشاء الحساب' }).closest('form')!);
 
     await waitFor(() => {
-      expect(mocks.signUp).toHaveBeenCalledWith(
-        'new-user@example.test',
-        'strong-password-123',
-      );
+      expect(mocks.signUp).toHaveBeenCalledWith('new-user@example.test', 'strong-password-123');
     });
   });
 });

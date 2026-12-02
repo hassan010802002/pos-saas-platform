@@ -11,13 +11,14 @@ Greenfield multi-tenant SaaS POS for restaurant and retail operations.
 - Package manager: pnpm 12.25.1.
 - Runtime: Node.js 26.14.0 (`.nvmrc`).
 
-## Current delivery status
+## Delivery status
 
 - Phase 1: monorepo and engineering foundation.
-- Phase 2: Supabase Auth verification, tenant membership model, branch scope, onboarding, and database-enforced RLS. Database migrations are already applied to the dedicated `POS SaaS Platform` Cloud project.
-- Phase 3 onward: catalog, inventory, POS sales, cash sessions, payment orchestration, offline sync, and worker processors remain future implementation work.
+- Phase 2: Supabase Auth verification, tenant membership model, branch scope, onboarding, and database-enforced RLS. The migrations are applied to the dedicated Cloud project.
+- Phase 3: shared catalog foundation (categories, products, variants, restaurant modifiers, pricing and branch availability), tenant-scoped RLS, authenticated API, and the first catalog Web workspace. See `docs/PHASE-3-CATALOG.md`.
+- Phase 4 onward: inventory ledger and operations, POS sales and cash sessions, payment orchestration, offline sync, worker processors, reporting, and production hardening remain future implementation work.
 
-The Phase 2 dashboard is still the engineering shell; it is not yet a production POS terminal.
+The dashboard is still an engineering-stage application. It is not yet a production POS terminal. Phase 3's API and UI are a first catalog increment; pricing/modifier management screens and broader operational flows remain to be built in subsequent increments.
 
 ## Dedicated Supabase Cloud project
 
@@ -29,12 +30,16 @@ The Phase 2 dashboard is still the engineering shell; it is not yet a production
 
 This is separate from the legacy POS/printing project. Do not link or push migrations to the legacy project `rczrpinafwufowltfoym`.
 
-The following migrations are already applied to the dedicated Cloud project and are included in this repository patch:
+Phase 2 migrations already applied:
 
 - `20261202145000_phase_2_tenant_auth_foundation`
 - `20261202145406_restrict_branch_visibility_to_active_branches`
 
-When applying future migrations from the local repository, first confirm the linked project ref is `wfgytxqaddbgfulqyacd`.
+Phase 3 migration included in this release patch:
+
+- `20261202170000_phase_3_catalog_foundation`
+
+Before applying future migrations, confirm the linked project ref is `wfgytxqaddbgfulqyacd` and check the remote migration history to avoid applying a migration twice.
 
 ## Local setup
 
@@ -63,7 +68,7 @@ pnpm -r build
 pnpm audit
 ```
 
-CI runs typecheck, workspace tests, build, and audit with a frozen lockfile install. Execute these commands from the actual local checkout after applying the patch; a Cloud SQL migration success does not prove the frontend/API integration builds on your workstation.
+CI runs typecheck, workspace tests, build, and audit with a frozen lockfile install. The CI checkout step checks out the triggering Git ref and verifies it resolves to `GITHUB_SHA` before installing dependencies. The patch also updates the workflow actions to current compatible major releases for the December 2026 delivery window.
 
 ## Phase 2 API
 
@@ -72,19 +77,11 @@ CI runs typecheck, workspace tests, build, and audit with a frozen lockfile inst
 - `GET /api/v1/tenants` — current user's active memberships and branch assignments under RLS.
 - `POST /api/v1/tenants` — creates a tenant, owner membership, first branch, and owner-to-branch assignment in one database transaction.
 
-Example `POST /api/v1/tenants` body:
-
-```json
-{
-  "name": "Example Store Group",
-  "slug": "example-store-group",
-  "enabledVerticals": ["restaurant", "retail"],
-  "branchName": "Main Branch",
-  "branchCode": "MAIN"
-}
-```
-
 The user ID is not accepted from the browser. The database derives the owner from the verified request's `auth.uid()`.
+
+## Phase 3 API
+
+The catalog endpoints are documented in `docs/PHASE-3-CATALOG.md`. All routes are scoped to `/api/v1/tenants/:tenantId/catalog` and use the caller's access token. Tenant and branch isolation is enforced in PostgreSQL, not trusted from client-supplied IDs.
 
 ## Security invariants
 
@@ -92,8 +89,8 @@ The user ID is not accepted from the browser. The database derives the owner fro
 - Legacy HS256 is permitted only for explicitly configured local/test Supabase loopback environments. Never set `SUPABASE_JWT_SECRET` for the hosted project or in staging/production.
 - The user identity comes from the signed JWT `sub`; user-editable metadata is not used for authorization.
 - Normal tenant API operations forward the caller's access token and use the publishable key. They do not use a service-role/secret key.
-- All four tenant foundation tables have RLS enabled. Browser roles have SELECT only; writes are intentionally withheld pending audited domain commands.
-- Private RLS helpers live in the unexposed `private` schema, use a fixed empty `search_path`, and check `auth.uid()`.
-- Branch visibility requires an active branch and explicit membership, except owner/admin tenant-wide branch scope.
+- All public tenant and catalog tables have RLS enabled. Authenticated API clients receive only explicit grants, with row/operation access controlled by RLS.
+- Private RLS helpers live in the unexposed `private` schema, use a fixed empty `search_path`, and derive authorization from `auth.uid()`.
+- Branch-specific prices and availability require access to an active branch.
 
-See `docs/PHASE-2-VERIFICATION-RESULTS.md` for the database checks actually executed and the remaining real JWT/HTTP release gates.
+See `docs/PHASE-2-VERIFICATION-RESULTS.md`, `docs/PHASE-2-SECURITY-VERIFICATION.md`, and `docs/PHASE-3-CATALOG.md` for verified behavior and remaining release gates.

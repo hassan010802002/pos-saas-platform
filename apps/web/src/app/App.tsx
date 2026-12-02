@@ -1,32 +1,43 @@
 import { useState } from 'react';
-import { Activity, ArrowDownLeft, ArrowUpRight, Boxes, Building2, CreditCard, LayoutDashboard, LogOut, Package, Printer, Settings2, ShoppingBag, Store, Users } from 'lucide-react';
+import {
+  Activity,
+  Boxes,
+  Building2,
+  CreditCard,
+  LayoutDashboard,
+  LogOut,
+  Package,
+  Printer,
+  Settings2,
+  ShoppingBag,
+  Store,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '../features/auth/auth-context';
 import { useTenantWorkspace } from '../features/tenants/tenant-workspace-context';
+import { CatalogPage } from '../features/catalog/catalog-page';
+import './navigation.css';
 import '../features/auth/dashboard-auth.css';
 
-const metrics = [
-  { label: 'إجمالي المبيعات اليوم', value: '—', hint: 'ستظهر بعد ربط بيانات التشغيل', icon: CreditCard },
-  { label: 'الطلبات النشطة', value: '—', hint: 'بيانات تشغيلية مباشرة', icon: ShoppingBag },
-  { label: 'الفروع النشطة', value: '—', hint: 'حسب مساحة العمل', icon: Building2 },
-  { label: 'حالة المزامنة', value: 'غير متصل', hint: 'لم يتم إعداد Sync Engine بعد', icon: Activity },
-];
+const navigation = [
+  { id: 'dashboard', label: 'لوحة التحكم', icon: LayoutDashboard },
+  { id: 'pos', label: 'نقطة البيع', icon: Store },
+  { id: 'sales', label: 'الطلبات والمبيعات', icon: ShoppingBag },
+  { id: 'catalog', label: 'المنتجات والكتالوج', icon: Package },
+  { id: 'inventory', label: 'المخزون', icon: Boxes },
+  { id: 'branches', label: 'الشركات والفروع', icon: Building2 },
+  { id: 'users', label: 'المستخدمون والصلاحيات', icon: Users },
+  { id: 'payments', label: 'المدفوعات', icon: CreditCard },
+  { id: 'printers', label: 'الطابعات', icon: Printer },
+  { id: 'settings', label: 'الإعدادات', icon: Settings2 },
+] as const;
 
-const nav = [
-  { label: 'لوحة التحكم', icon: LayoutDashboard, active: true },
-  { label: 'نقطة البيع', icon: Store },
-  { label: 'الطلبات والمبيعات', icon: ShoppingBag },
-  { label: 'المنتجات والكتالوج', icon: Package },
-  { label: 'المخزون', icon: Boxes },
-  { label: 'الشركات والفروع', icon: Building2 },
-  { label: 'المستخدمون والصلاحيات', icon: Users },
-  { label: 'المدفوعات', icon: CreditCard },
-  { label: 'الطابعات', icon: Printer },
-  { label: 'الإعدادات', icon: Settings2 },
-];
+type PageId = (typeof navigation)[number]['id'];
 
 export default function App() {
   const { user, signOut, error } = useAuth();
   const { memberships, current, selectTenant } = useTenantWorkspace();
+  const [activePage, setActivePage] = useState<PageId>('dashboard');
   const [signingOut, setSigningOut] = useState(false);
   const email = user?.email ?? 'مستخدم مسجل';
   const avatar = email.slice(0, 1).toLocaleUpperCase('en');
@@ -45,28 +56,127 @@ export default function App() {
   return (
     <div className="shell" dir="rtl">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark">P</div><div><strong>POS Platform</strong><span>Commerce operating system</span></div></div>
-        <div className="tenant-switch"><span className="tenant-avatar">{current.tenant.name.slice(0, 1)}</span><div className="tenant-current"><small>مساحة العمل</small><strong>{current.tenant.name}</strong><small>{current.branch_memberships.find((item) => item.branch?.is_active)?.branch?.name ?? current.role}</small></div>{memberships.length > 1 ? <select className="tenant-selector" aria-label="اختيار الشركة" value={current.tenant.id} onChange={(event) => selectTenant(event.target.value)}>{memberships.map((membership) => <option key={membership.tenant.id} value={membership.tenant.id}>{membership.tenant.name}</option>)}</select> : <span className="chevron">⌄</span>}</div>
+        <div className="brand">
+          <div className="brand-mark">P</div>
+          <div><strong>POS Platform</strong><span>إدارة المطاعم والمتاجر</span></div>
+        </div>
+
+        <div className="tenant-switch">
+          <span className="tenant-avatar">{current.tenant.name.slice(0, 1)}</span>
+          <div className="tenant-current">
+            <small>مساحة العمل</small>
+            <strong>{current.tenant.name}</strong>
+            <small>{current.branch_memberships.find((item) => item.branch?.is_active)?.branch?.name ?? current.role}</small>
+          </div>
+          {memberships.length > 1 ? (
+            <select
+              className="tenant-selector"
+              aria-label="اختيار الشركة"
+              value={current.tenant.id}
+              onChange={(event) => selectTenant(event.target.value)}
+            >
+              {memberships.map((membership) => (
+                <option key={membership.tenant.id} value={membership.tenant.id}>{membership.tenant.name}</option>
+              ))}
+            </select>
+          ) : <span className="chevron">⌄</span>}
+        </div>
+
         <div className="nav-label">القائمة الرئيسية</div>
-        <nav>{nav.map(({label, icon: Icon, active}) => <a className={active ? 'nav-item active' : 'nav-item'} href="#" key={label}><Icon size={18}/><span>{label}</span></a>)}</nav>
+        <nav aria-label="القائمة الرئيسية">
+          {navigation.map(({ id, label, icon: Icon }) => (
+            <button
+              className={activePage === id ? 'nav-item active' : 'nav-item'}
+              type="button"
+              key={id}
+              aria-current={activePage === id ? 'page' : undefined}
+              disabled={id !== 'dashboard' && id !== 'catalog'}
+              onClick={() => setActivePage(id)}
+              title={id !== 'dashboard' && id !== 'catalog' ? 'هذه الوحدة لم تُفعّل بعد' : undefined}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+
         <div className="sidebar-bottom">
-          <div className="offline-chip"><span className="dot"/> وضع التطوير · بدون اتصال بالبيانات</div>
+          <div className="offline-chip"><span className="dot" /> وضع التطوير · المزامنة غير مفعّلة حاليًا</div>
           <div className="user-card">
             <div className="user-avatar">{avatar}</div>
             <div className="user-identity"><strong>{email}</strong><small>حساب مسجل الدخول</small></div>
-            <button type="button" className="logout-button" aria-label="تسجيل الخروج" title="تسجيل الخروج" disabled={signingOut} onClick={() => void handleSignOut()}>
-              <LogOut size={17}/>
+            <button
+              type="button"
+              className="logout-button"
+              aria-label="تسجيل الخروج"
+              title="تسجيل الخروج"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+            >
+              <LogOut size={17} />
             </button>
           </div>
         </div>
       </aside>
+
       <main className="main">
         {error && <p className="app-auth-error" role="alert">{error}</p>}
-        <header className="topbar"><div><span className="eyebrow">مساحة العمل / نظرة عامة</span><h1>لوحة التحكم</h1></div><div className="top-actions"><span className="date-pill">2 ديسمبر 2026</span><button className="primary-btn" disabled>إعداد الشركة <ArrowUpRight size={16}/></button></div></header>
-        <section className="welcome"><div><div className="welcome-kicker">منصة تشغيل موحدة للمطاعم والمتاجر</div><h2>إدارة أعمالك من مكان واحد.</h2><p>تم تفعيل تسجيل الدخول. أنشئ مساحة عمل أو اختر شركة قبل تشغيل البيانات والعمليات الفعلية.</p><div className="welcome-actions"><button className="light-btn" disabled>استكشف وحدات النظام <ArrowDownLeft size={16}/></button><span className="status-text"><i/> الأساس التقني قيد التجهيز</span></div></div><div className="welcome-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-card"><Store size={28}/><span>Unified POS</span><strong>Restaurant + Retail</strong></div></div></section>
-        <section className="metric-grid">{metrics.map(({label,value,hint,icon:Icon}) => <article className="metric-card" key={label}><div className="metric-top"><span>{label}</span><div className="metric-icon"><Icon size={19}/></div></div><strong className="metric-value">{value}</strong><small>{hint}</small></article>)}</section>
-        <section className="content-grid"><article className="panel"><div className="panel-head"><div><h3>وحدات المنصة</h3><p>البنية الوظيفية المستهدفة</p></div><span className="muted-tag">Core + Verticals</span></div><div className="module-list"><div className="module-row"><div className="module-icon blue"><Building2/></div><div><strong>إدارة الشركات والفروع</strong><small>Multi-tenant · Membership · Branch scope</small></div><span className="module-state">قيد التنفيذ</span></div><div className="module-row"><div className="module-icon purple"><ShoppingBag/></div><div><strong>المبيعات ونقطة البيع</strong><small>Unified sales · Cash sessions · Returns</small></div><span className="module-state">المرحلة التالية</span></div><div className="module-row"><div className="module-icon green"><Boxes/></div><div><strong>المخزون والكتالوج</strong><small>Variants · Barcodes · Stock movements</small></div><span className="module-state">المرحلة التالية</span></div><div className="module-row"><div className="module-icon amber"><CreditCard/></div><div><strong>المدفوعات والاسترداد</strong><small>Split tender · Gateways · Reconciliation</small></div><span className="module-state">المرحلة التالية</span></div><div className="module-row"><div className="module-icon pink"><Printer/></div><div><strong>الطباعة والمزامنة</strong><small>Print agent · Offline sync · Outbox</small></div><span className="module-state">المرحلة التالية</span></div></div></article><article className="panel progress-panel"><div className="panel-head"><div><h3>جاهزية التأسيس</h3><p>متابعة تجهيز Phase 2</p></div><Activity size={19}/></div><div className="progress-ring"><div><strong>—</strong><small>بانتظار فحوص البيئة</small></div></div><div className="progress-caption"><span>إعدادات المستودع والبيئة</span><strong>قيد التحقق</strong></div><div className="progress-bar"><i/></div><div className="check-lines"><span><i className="pending"/> Monorepo وWorkspace</span><span><i className="pending"/> Frontend وBackend</span><span><i className="pending"/> Supabase وRedis</span><span><i className="pending"/> CI وفحوص الجودة</span></div></article></section>
-        <footer>POS SaaS Platform <span>·</span> Engineering Foundation <span>·</span> No production data connected</footer>
+        {activePage === 'catalog' ? <CatalogPage /> : (
+          <>
+            <header className="topbar">
+              <div><span className="eyebrow">مساحة العمل / نظرة عامة</span><h1>لوحة التحكم</h1></div>
+              <div className="top-actions"><span className="date-pill">{new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' }).format(new Date())}</span></div>
+            </header>
+            <section className="welcome">
+              <div>
+                <div className="welcome-kicker">نظام موحّد لإدارة أعمالك</div>
+                <h2>إدارة أعمالك من مكان واحد.</h2>
+                <p>ابدأ بإضافة منتجاتك وتنظيمها، ثم جهّز باقي وحدات التشغيل حسب احتياج نشاطك.</p>
+                <div className="welcome-actions">
+                  <button className="light-btn" type="button" onClick={() => setActivePage('catalog')}>فتح المنتجات والكتالوج</button>
+                  <span className="status-text"><i /> المرحلة الثالثة قيد الإعداد</span>
+                </div>
+              </div>
+              <div className="welcome-art">
+                <div className="orbit orbit-one" />
+                <div className="orbit orbit-two" />
+                <div className="art-card"><Store size={28} /><span>نظام نقاط بيع موحّد</span><strong>مطاعم ومتاجر</strong></div>
+              </div>
+            </section>
+            <section className="metric-grid">
+              {[
+                { label: 'إجمالي المبيعات اليوم', value: '—', hint: 'ستظهر بعد تنفيذ وحدة المبيعات', icon: CreditCard },
+                { label: 'الطلبات النشطة', value: '—', hint: 'وحدة الطلبات لم تُنفذ بعد', icon: ShoppingBag },
+                { label: 'المنتجات النشطة', value: '—', hint: 'متاحة داخل الكتالوج', icon: Package },
+                { label: 'حالة المزامنة', value: 'غير متصل', hint: 'محرك المزامنة ضمن مرحلة لاحقة', icon: Activity },
+              ].map(({ label, value, hint, icon: Icon }) => (
+                <article className="metric-card" key={label}>
+                  <div className="metric-top"><span>{label}</span><div className="metric-icon"><Icon size={19} /></div></div>
+                  <strong className="metric-value">{value}</strong><small>{hint}</small>
+                </article>
+              ))}
+            </section>
+            <section className="content-grid">
+              <article className="panel">
+                <div className="panel-head"><div><h3>وحدات المنصة</h3><p>خريطة مراحل التطوير</p></div><span className="muted-tag">مكوّنات المنصة</span></div>
+                <div className="module-list">
+                  <div className="module-row"><div className="module-icon blue"><Building2 /></div><div><strong>الشركات والفروع والصلاحيات</strong><small>إدارة الشركات والفروع وتحديد صلاحيات المستخدمين</small></div><span className="module-state">الأساس جاهز</span></div>
+                  <div className="module-row"><div className="module-icon green"><Package /></div><div><strong>المنتجات والكتالوج</strong><small>تصنيفات المنتجات والمنتجات والأنواع وتجهيز الأسعار</small></div><span className="module-state">قيد التنفيذ</span></div>
+                  <div className="module-row"><div className="module-icon purple"><Boxes /></div><div><strong>المخزون</strong><small>متابعة الكميات وحركة المخزون والتحويلات والجرد</small></div><span className="module-state">المرحلة التالية</span></div>
+                  <div className="module-row"><div className="module-icon amber"><ShoppingBag /></div><div><strong>المبيعات ونقطة البيع</strong><small>إدارة الطلبات والمبيعات والمرتجعات وجلسات الخزينة</small></div><span className="module-state">لاحقًا</span></div>
+                  <div className="module-row"><div className="module-icon pink"><CreditCard /></div><div><strong>المدفوعات والمزامنة</strong><small>وسائل الدفع ومزامنة البيانات عند انقطاع الإنترنت</small></div><span className="module-state">لاحقًا</span></div>
+                </div>
+              </article>
+              <article className="panel progress-panel">
+                <div className="panel-head"><div><h3>المرحلة الحالية</h3><p>كتالوج المنتجات</p></div><Activity size={19} /></div>
+                <div className="progress-caption"><span>نطاق المرحلة</span><strong>تأسيس الكتالوج</strong></div>
+                <p>يجمع هذا الجزء منتجات النشاط وتصنيفاتها، مع الحفاظ على فصل بيانات كل شركة عن الشركات الأخرى.</p>
+                <button className="primary-btn" type="button" onClick={() => setActivePage('catalog')}>إدارة الكتالوج</button>
+              </article>
+            </section>
+            <footer>POS Platform <span>·</span> إدارة موحّدة للمطاعم والمتاجر</footer>
+          </>
+        )}
       </main>
     </div>
   );

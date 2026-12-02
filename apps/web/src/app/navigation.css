@@ -1,0 +1,20 @@
+/* Shared navigation component states; visual tokens are declared in src/styles.css. */
+.sidebar nav .nav-item {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--nav-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  cursor: pointer;
+}
+.sidebar nav .nav-item.active {
+  border-color: #28605d;
+  background: #173d43;
+  color: #a5eadb;
+}
+.sidebar nav .nav-item:disabled { opacity: .42; cursor: not-allowed; }
+.sidebar nav .nav-item:focus-visible { outline: 2px solid #8ee0d0; outline-offset: 2px; }

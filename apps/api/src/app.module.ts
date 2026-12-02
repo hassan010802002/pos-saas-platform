@@ -5,6 +5,7 @@ import { environmentSchema } from './config/validation.schema';
 import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { TenantsModule } from './tenants/tenants.module';
+import { CatalogModule } from './catalog/catalog.module';
 import { HealthModule } from './modules/health/health.module';
 import { createObserveModule } from '@nestjs/observe';
 
@@ -21,6 +22,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     }),
     AuthModule,
     TenantsModule,
+    CatalogModule,
     HealthModule,
     ObserveModule.forRoot({
       appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
