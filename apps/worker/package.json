@@ -10,12 +10,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "bullmq": "5.63.0",
+    "bullmq": "6.7.10",
     "ioredis": "5.8.2"
   },
   "devDependencies": {
     "tsx": "4.20.6",
     "typescript": "5.9.3",
-    "vitest": "4.0.15"
+    "vitest": "4.1.12"
   }
 }

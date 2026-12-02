@@ -2,7 +2,7 @@
   "name": "pos-saas-platform",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@10.25.0",
+  "packageManager": "pnpm@12.25.1",
   "scripts": {
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
@@ -19,7 +19,8 @@
   },
   "devDependencies": {
     "prettier": "3.6.2",
-    "turbo": "2.5.8",
+    "supabase": "^3.4.0",
+    "turbo": "2.11.13",
     "typescript": "5.9.3"
   }
 }
