@@ -2,8 +2,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
-import App from './app/App';
+import { AuthProvider } from './features/auth/auth-context';
+import { AuthGate } from './features/auth/auth-gate';
 import './styles.css';
+import './features/auth/auth.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,7 +21,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <App />
+        <AuthProvider>
+          <AuthGate />
+        </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>,

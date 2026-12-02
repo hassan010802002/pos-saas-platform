@@ -1,0 +1,12 @@
+/* Authenticated dashboard actions */
+.user-identity { min-width: 0; flex: 1; }
+.user-identity strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: right; }
+.logout-button { display: inline-grid; place-items: center; flex: 0 0 auto; width: 34px; height: 34px; border: 1px solid rgba(255,255,255,.12); border-radius: 9px; background: transparent; color: inherit; cursor: pointer; }
+.logout-button:hover:not(:disabled) { background: rgba(255,255,255,.09); }
+.logout-button:disabled { opacity: .5; cursor: wait; }
+.app-auth-error { margin: 12px 0; padding: 10px 14px; border: 1px solid #ef4444; border-radius: 10px; color: #991b1b; background: #fef2f2; }
+
+.tenant-current { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.tenant-current strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tenant-selector { max-width: 118px; min-width: 56px; border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: 5px; background: transparent; color: inherit; font-size: 11px; }
+.tenant-selector option { color: #172033; background: #fff; }
