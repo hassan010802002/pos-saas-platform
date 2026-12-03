@@ -1,4 +1,5 @@
 import { createIdempotencyKey } from '../../lib/idempotency-key';
+import { InventoryOperations } from './inventory-operations';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -18,8 +19,7 @@ import { useTenantWorkspace } from '../tenants/tenant-workspace-context';
 import './inventory.css';
 
 type Vertical = 'restaurant' | 'retail';
-type MovementInputType = 'opening_balance' | 'receipt' | 'return' | 'adjustment' | 'waste';
-type Direction = 'in' | 'out';
+type MovementInputType = 'opening_balance' | 'receipt' | 'return' | 'waste';
 
 interface InventoryBranch {
   id: string;
@@ -156,7 +156,6 @@ export function InventoryPage() {
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [selectedScope, setSelectedScope] = useState('');
   const [movementType, setMovementType] = useState<MovementInputType>('receipt');
-  const [direction, setDirection] = useState<Direction>('in');
   const [quantity, setQuantity] = useState('1');
   const [notes, setNotes] = useState('');
   const [reorderValues, setReorderValues] = useState<Record<string, string>>({});
@@ -325,7 +324,6 @@ export function InventoryPage() {
       productId: selectedItem.productId,
       variantId: selectedItem.variantId ?? undefined,
       movementType,
-      ...(movementType === 'adjustment' ? { direction } : {}),
       quantity: parsedQuantity,
       notes: notes.trim() || undefined,
     };
@@ -357,7 +355,7 @@ export function InventoryPage() {
         <div>
           <span className="inventory-eyebrow">مساحة العمل / المخزون</span>
           <h1>إدارة المخزون</h1>
-          <p>تابع الأرصدة لكل فرع، وسجّل الاستلام والصرف والتسويات مع سجل واضح لكل حركة.</p>
+          <p>تابع أرصدة كل فرع، وسجّل التوريدات والمرتجعات والهالك، واطلب اعتماد تسويات المخزون.</p>
         </div>
         <div className="inventory-filters">
           <label>
@@ -674,23 +672,8 @@ export function InventoryPage() {
                   <option value="receipt">استلام توريد</option>
                   <option value="return">مرتجع إلى المخزون</option>
                   <option value="opening_balance">رصيد افتتاحي</option>
-                  <option value="adjustment">تسوية رصيد</option>
                   <option value="waste">هالك أو تالف</option>
                 </select>
-
-                {movementType === 'adjustment' && (
-                  <>
-                    <label htmlFor="inventory-adjustment-direction">اتجاه التسوية</label>
-                    <select
-                      id="inventory-adjustment-direction"
-                      value={direction}
-                      onChange={(event) => setDirection(event.target.value as Direction)}
-                    >
-                      <option value="in">إضافة إلى الرصيد</option>
-                      <option value="out">صرف من الرصيد</option>
-                    </select>
-                  </>
-                )}
 
                 <label htmlFor="inventory-quantity">الكمية</label>
                 <input
@@ -755,6 +738,33 @@ export function InventoryPage() {
           </aside>
         )}
       </div>
+      {accessToken && (
+        <InventoryOperations
+          tenantId={tenantId}
+          basePath={basePath}
+          authUserId={authUserId}
+          accessToken={accessToken}
+          branchId={branchId}
+          vertical={vertical}
+          branches={branches}
+          stockItems={allStockItems.map((item) => ({
+            productId: item.productId,
+            variantId: item.variantId,
+            name: item.name,
+            unitCode: item.unitCode,
+            quantityOnHand: item.quantityOnHand,
+          }))}
+          canManage={canManage}
+          canApprove={
+            ['owner', 'admin', 'manager'].includes(current.role) &&
+            ['trialing', 'active'].includes(current.tenant.status)
+          }
+          onInventoryChanged={() => {
+            void queryClient.invalidateQueries({ queryKey: stockKey });
+            void queryClient.invalidateQueries({ queryKey: movementsKey });
+          }}
+        />
+      )}
     </section>
   );
 }

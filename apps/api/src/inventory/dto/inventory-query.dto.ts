@@ -44,4 +44,11 @@ export class InventoryQueryDto {
   @IsOptional()
   @IsUUID()
   productId?: string;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
+  @IsOptional() @IsIn(['pending', 'approved', 'rejected']) status?:
+    | 'pending'
+    | 'approved'
+    | 'rejected';
 }

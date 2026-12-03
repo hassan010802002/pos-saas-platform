@@ -675,3 +675,208 @@
     padding: 3px 4px;
   }
 }
+
+/* Phase 4B operations workspace */
+.inventory-operations {
+  margin-top: 1.5rem;
+  display: grid;
+  gap: 1rem;
+}
+.inventory-operations-heading,
+.inventory-panel-header,
+.inventory-operation-row,
+.inventory-session-row,
+.inventory-approval-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.inventory-operations-heading h2 {
+  margin: 0.25rem 0;
+}
+.inventory-operations-heading p,
+.inventory-panel-header p,
+.inventory-operation-content p {
+  color: var(--muted-foreground, #64748b);
+  margin: 0.25rem 0;
+}
+.inventory-operation-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  padding-bottom: 0.75rem;
+}
+.inventory-operation-tabs button,
+.inventory-secondary-button,
+.inventory-session-row {
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 0.65rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--card, #fff);
+  color: inherit;
+  cursor: pointer;
+}
+.inventory-operation-tabs button[aria-selected='true'],
+.inventory-session-row.active {
+  border-color: var(--primary, #2563eb);
+  background: var(--accent, #eff6ff);
+}
+.inventory-operation-tabs button span {
+  margin-inline-start: 0.4rem;
+  border-radius: 999px;
+  padding: 0.1rem 0.4rem;
+  background: var(--muted, #e2e8f0);
+}
+.inventory-operation-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 1rem;
+  align-items: start;
+}
+.inventory-operation-list,
+.inventory-operation-form,
+.inventory-adjustment-request-form {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 0.8rem;
+  background: var(--card, #fff);
+  min-width: 0;
+}
+.inventory-operation-form label,
+.inventory-adjustment-request-form label,
+.inventory-count-line label {
+  display: grid;
+  gap: 0.35rem;
+}
+.inventory-operation-form input,
+.inventory-operation-form select,
+.inventory-adjustment-request-form input,
+.inventory-adjustment-request-form select,
+.inventory-count-line input,
+.inventory-approval-actions input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 0.5rem;
+  padding: 0.6rem;
+  background: var(--background, #fff);
+  color: inherit;
+}
+.inventory-operation-row,
+.inventory-approval-card,
+.inventory-count-line {
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  padding: 0.75rem 0;
+}
+.inventory-operation-row > div,
+.inventory-approval-card > div:first-child,
+.inventory-session-row > span:first-child {
+  display: grid;
+  gap: 0.25rem;
+}
+.inventory-operation-row span,
+.inventory-operation-row small,
+.inventory-approval-card small,
+.inventory-session-row small,
+.inventory-count-line small {
+  color: var(--muted-foreground, #64748b);
+}
+.inventory-count-layout {
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
+}
+.inventory-count-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 0.6fr) auto;
+  align-items: end;
+  gap: 0.75rem;
+}
+.inventory-count-note {
+  grid-column: 1 / -1;
+}
+.inventory-approval-card {
+  align-items: start;
+}
+.inventory-approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: 28rem;
+}
+.inventory-approval-actions button {
+  border: 0;
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  background: var(--primary, #2563eb);
+  color: white;
+  cursor: pointer;
+}
+.inventory-approval-actions button.danger {
+  background: #b91c1c;
+}
+.inventory-status {
+  font-size: 0.8rem;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  background: var(--muted, #e2e8f0);
+}
+.inventory-status.submitted,
+.inventory-status.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+.inventory-status.reconciled,
+.inventory-status.approved {
+  background: #dcfce7;
+  color: #166534;
+}
+.inventory-status.rejected {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.inventory-empty,
+.inventory-readonly {
+  color: var(--muted-foreground, #64748b);
+  padding: 0.75rem 0;
+}
+.inventory-success {
+  color: #166534;
+  background: #dcfce7;
+  border-radius: 0.5rem;
+  padding: 0.65rem 0.8rem;
+}
+.inventory-error {
+  color: #991b1b;
+  background: #fee2e2;
+  border-radius: 0.5rem;
+  padding: 0.65rem 0.8rem;
+}
+.inventory-primary-button.compact {
+  padding: 0.5rem 0.7rem;
+}
+@media (max-width: 900px) {
+  .inventory-operation-content,
+  .inventory-count-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .inventory-operations-heading,
+  .inventory-approval-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .inventory-count-line {
+    grid-template-columns: 1fr;
+  }
+  .inventory-operation-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .inventory-operation-tabs button {
+    white-space: nowrap;
+  }
+}

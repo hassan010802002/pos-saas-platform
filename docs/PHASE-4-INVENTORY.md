@@ -1,5 +1,7 @@
 # Phase 4A — Inventory Ledger Foundation
 
+> This document records the Phase 4A ledger baseline. The Phase 4B extension (branch transfers, cycle counts, approval-controlled adjustments, audit events, and UI/API integration) is documented separately in [PHASE-4B-INVENTORY-OPERATIONS.md](./PHASE-4B-INVENTORY-OPERATIONS.md).
+
 ## Delivery scope
 
 This increment establishes the first operational inventory layer on top of the Phase 2 tenant/branch model and Phase 3 shared catalog. It does not yet make the product a production POS: sales/checkout, purchasing, transfer workflows, cycle-count sessions, valuation/costing, offline processing, and reporting remain later increments.

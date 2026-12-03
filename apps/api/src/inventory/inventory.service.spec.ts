@@ -243,3 +243,36 @@ describe('InventoryService movement idempotency', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });
+
+describe('InventoryService Phase 4B atomic transfer', () => {
+  it('forwards a tenant-scoped transfer to the atomic database RPC with caller auth', async () => {
+    const result = { id: 'transfer-1', replayed: false };
+    const rpc = vi.fn().mockResolvedValue({ data: result, error: null });
+    const clients = {
+      create: vi.fn().mockReturnValue({ rpc }),
+    } as unknown as SupabaseUserClientFactory;
+    const service = new InventoryService(clients);
+    const dto = {
+      fromBranchId: 'd9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a',
+      toBranchId: 'e9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a',
+      vertical: 'restaurant' as const,
+      productId: '6f4a8d96-7b1d-4b8f-9f25-49f51a4b6b11',
+      quantity: 2.5,
+      idempotencyKey: '4b1a2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d',
+      notes: 'Branch replenishment',
+    };
+    await expect(service.createTransfer('tenant-1', 'caller-token', dto)).resolves.toEqual(result);
+    expect(clients.create).toHaveBeenCalledWith('caller-token');
+    expect(rpc).toHaveBeenCalledWith(
+      'create_inventory_stock_transfer',
+      expect.objectContaining({
+        p_tenant_id: 'tenant-1',
+        p_from_branch_id: dto.fromBranchId,
+        p_to_branch_id: dto.toBranchId,
+        p_product_id: dto.productId,
+        p_quantity: 2.5,
+        p_idempotency_key: dto.idempotencyKey,
+      }),
+    );
+  });
+});
