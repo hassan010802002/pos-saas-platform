@@ -1,0 +1,751 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Boxes,
+  History,
+  Package,
+  RefreshCw,
+  Search,
+  Settings2,
+  Warehouse,
+} from 'lucide-react';
+import { useAuth } from '../auth/auth-context';
+import { useTenantWorkspace } from '../tenants/tenant-workspace-context';
+import { createIdempotencyKey } from '../../lib/idempotency-key';
+import './inventory.css';
+
+type Vertical = 'restaurant' | 'retail';
+type MovementInputType = 'opening_balance' | 'receipt' | 'return' | 'adjustment' | 'waste';
+type Direction = 'in' | 'out';
+
+interface InventoryBranch {
+  id: string;
+  code: string;
+  name: string;
+  is_active: boolean;
+}
+
+interface StockItem {
+  productId: string;
+  variantId: string | null;
+  name: string;
+  sku: string | null;
+  barcode: string | null;
+  unitCode: string;
+  balanceId: string | null;
+  quantityOnHand: number;
+  reorderLevel: number;
+  lastMovementAt: string | null;
+  lowStock: boolean;
+}
+
+interface StockResponse {
+  branchId: string;
+  vertical: Vertical;
+  items: StockItem[];
+}
+
+interface InventoryMovement {
+  id: string;
+  product_id: string;
+  variant_id: string | null;
+  movement_type: string;
+  quantity_delta: number | string;
+  notes: string | null;
+  created_at: string;
+  product: { name: string; sku: string | null } | null;
+  variant: { name: string } | null;
+}
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:3000/api/v1'
+).replace(/\/$/, '');
+
+async function apiRequest<T>(path: string, accessToken: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+    },
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    let message = 'تعذر تنفيذ العملية. راجع صلاحياتك واتصال الخادم.';
+    if (typeof body === 'object' && body !== null && 'message' in body) {
+      const value = (body as { message?: unknown }).message;
+      if (typeof value === 'string') message = value;
+      else if (Array.isArray(value) && value.every((item) => typeof item === 'string'))
+        message = value.join('، ');
+    }
+    throw new Error(message);
+  }
+  return body as T;
+}
+
+function hasAtMostThreeDecimalPlaces(value: number): boolean {
+  const scaled = value * 1000;
+  const nearestInteger = Math.round(scaled);
+  const tolerance = Math.max(1, Math.abs(scaled)) * Number.EPSILON * 4;
+  return Math.abs(scaled - nearestInteger) <= tolerance;
+}
+
+function formatQuantity(value: number): string {
+  return new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 3 }).format(value);
+}
+
+function formatDate(value: string | null): string {
+  if (!value) return 'لا توجد حركة بعد';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function unitLabel(code: string): string {
+  const units: Record<string, string> = {
+    pcs: 'قطعة',
+    piece: 'قطعة',
+    kg: 'كجم',
+    g: 'جم',
+    l: 'لتر',
+    ml: 'مل',
+    box: 'صندوق',
+    pack: 'عبوة',
+  };
+  return units[code.toLowerCase()] ?? code;
+}
+
+function movementLabel(type: string): string {
+  const labels: Record<string, string> = {
+    opening_balance: 'رصيد افتتاحي',
+    receipt: 'استلام توريد',
+    return: 'مرتجع إلى المخزون',
+    adjustment_in: 'تسوية إضافة',
+    adjustment_out: 'تسوية صرف',
+    waste: 'هالك',
+  };
+  return labels[type] ?? 'حركة مخزون';
+}
+
+export function InventoryPage() {
+  const { session } = useAuth();
+  const { current } = useTenantWorkspace();
+  const queryClient = useQueryClient();
+  const tenantId = current.tenant.id;
+  const enabledVerticals = current.tenant.enabled_verticals as Vertical[];
+  const contextBranches = useMemo(() => {
+    const unique = new Map<string, InventoryBranch>();
+    for (const membership of current.branch_memberships) {
+      const branch = membership.branch;
+      if (branch?.is_active) unique.set(branch.id, branch);
+    }
+    return [...unique.values()];
+  }, [current.branch_memberships]);
+  const [branchId, setBranchId] = useState(contextBranches[0]?.id ?? '');
+  const [vertical, setVertical] = useState<Vertical>(enabledVerticals[0] ?? 'restaurant');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [selectedScope, setSelectedScope] = useState('');
+  const [movementType, setMovementType] = useState<MovementInputType>('receipt');
+  const [direction, setDirection] = useState<Direction>('in');
+  const [quantity, setQuantity] = useState('1');
+  const [notes, setNotes] = useState('');
+  const [reorderValues, setReorderValues] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingIdempotency, setPendingIdempotency] = useState<{
+    fingerprint: string;
+    key: string;
+  } | null>(null);
+  const accessToken = session?.access_token;
+  const authUserId = session?.user?.id ?? 'anonymous';
+  const canManage =
+    ['owner', 'admin', 'manager', 'inventory'].includes(current.role) &&
+    ['trialing', 'active'].includes(current.tenant.status);
+  const basePath = `/tenants/${encodeURIComponent(tenantId)}/inventory`;
+  const branchesQuery = useQuery({
+    queryKey: ['inventory', 'branches', tenantId, authUserId],
+    enabled: Boolean(accessToken),
+    staleTime: 60_000,
+    queryFn: () => apiRequest<InventoryBranch[]>(`${basePath}/branches`, accessToken!),
+  });
+  // The branch list endpoint is RLS-filtered: owners/admins can see all active tenant branches,
+  // while managers and inventory users see only branches assigned to their membership.
+  const branches = branchesQuery.data ?? contextBranches;
+  // Keep per-user cache entries separate so an account switch never reuses another user's branch data.
+  const stockKey = [
+    'inventory',
+    'stock',
+    tenantId,
+    authUserId,
+    branchId,
+    vertical,
+    debouncedSearch,
+  ] as const;
+  const movementsKey = [
+    'inventory',
+    'movements',
+    tenantId,
+    authUserId,
+    branchId,
+    vertical,
+  ] as const;
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timeoutId);
+  }, [search]);
+
+  useEffect(() => {
+    if (!branches.some((branch) => branch.id === branchId)) setBranchId(branches[0]?.id ?? '');
+  }, [branches, branchId]);
+
+  useEffect(() => {
+    if (!enabledVerticals.includes(vertical)) setVertical(enabledVerticals[0] ?? 'restaurant');
+  }, [enabledVerticals, vertical]);
+
+  const stockQuery = useQuery({
+    queryKey: stockKey,
+    enabled: Boolean(accessToken && branchId),
+    queryFn: () => {
+      const params = new URLSearchParams({ branchId, vertical, limit: '200' });
+      if (debouncedSearch) params.set('search', debouncedSearch);
+      return apiRequest<StockResponse>(`${basePath}/stock?${params.toString()}`, accessToken!);
+    },
+  });
+
+  const movementsQuery = useQuery({
+    queryKey: movementsKey,
+    enabled: Boolean(accessToken && branchId),
+    queryFn: () => {
+      const params = new URLSearchParams({ branchId, vertical, limit: '30' });
+      return apiRequest<InventoryMovement[]>(
+        `${basePath}/movements?${params.toString()}`,
+        accessToken!,
+      );
+    },
+  });
+
+  const allStockItems = stockQuery.data?.items ?? [];
+  const stockItems = lowStockOnly ? allStockItems.filter((item) => item.lowStock) : allStockItems;
+  const lowStockCount = allStockItems.filter((item) => item.lowStock).length;
+  const selectedItem = allStockItems.find(
+    (item) => `${item.productId}:${item.variantId ?? ''}` === selectedScope,
+  );
+
+  useEffect(() => {
+    if (
+      !allStockItems.some((item) => `${item.productId}:${item.variantId ?? ''}` === selectedScope)
+    ) {
+      const firstItem = allStockItems[0];
+      setSelectedScope(firstItem ? `${firstItem.productId}:${firstItem.variantId ?? ''}` : '');
+    }
+  }, [allStockItems, selectedScope]);
+
+  const createMovement = useMutation({
+    mutationFn: ({
+      payload,
+      idempotencyKey,
+    }: {
+      payload: Record<string, unknown>;
+      idempotencyKey: string;
+    }) =>
+      apiRequest<{ replayed?: boolean }>(`${basePath}/movements`, accessToken!, {
+        method: 'POST',
+        body: JSON.stringify({ ...payload, idempotencyKey }),
+      }),
+    onSuccess: async (result) => {
+      setNotice(
+        result.replayed
+          ? 'تم التعرف على العملية السابقة؛ لم يتم تكرار الحركة.'
+          : 'تم تسجيل حركة المخزون وتحديث الرصيد.',
+      );
+      setQuantity('1');
+      setNotes('');
+      setPendingIdempotency(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['inventory', 'stock', tenantId] }),
+        queryClient.invalidateQueries({ queryKey: ['inventory', 'movements', tenantId] }),
+      ]);
+    },
+    onError: () => setNotice(null),
+  });
+
+  const updateReorder = useMutation({
+    mutationFn: ({ balanceId, value }: { balanceId: string; value: number }) =>
+      apiRequest(
+        `${basePath}/balances/${encodeURIComponent(balanceId)}/reorder-level`,
+        accessToken!,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ reorderLevel: value }),
+        },
+      ),
+    onSuccess: async () => {
+      setNotice('تم حفظ حد التنبيه للمخزون.');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['inventory', 'stock', tenantId] }),
+      ]);
+    },
+    onError: () => setNotice(null),
+  });
+
+  function submitMovement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setNotice(null);
+    if (!canManage || !selectedItem || !accessToken) return;
+
+    const parsedQuantity = Number(quantity);
+    if (
+      !Number.isFinite(parsedQuantity) ||
+      parsedQuantity <= 0 ||
+      !hasAtMostThreeDecimalPlaces(parsedQuantity)
+    ) {
+      setNotice('أدخل كمية أكبر من صفر وبحد أقصى 3 خانات عشرية.');
+      return;
+    }
+
+    const payload: Record<string, unknown> = {
+      branchId,
+      vertical,
+      productId: selectedItem.productId,
+      variantId: selectedItem.variantId ?? undefined,
+      movementType,
+      ...(movementType === 'adjustment' ? { direction } : {}),
+      quantity: parsedQuantity,
+      notes: notes.trim() || undefined,
+    };
+    const fingerprint = JSON.stringify({ tenantId, ...payload });
+    const idempotencyKey =
+      pendingIdempotency?.fingerprint === fingerprint
+        ? pendingIdempotency.key
+        : createIdempotencyKey();
+    setPendingIdempotency({ fingerprint, key: idempotencyKey });
+    createMovement.mutate({ payload, idempotencyKey });
+  }
+
+  function saveReorderLevel(item: StockItem) {
+    if (!item.balanceId || !canManage || !accessToken) return;
+    const value = Number(reorderValues[item.balanceId] ?? item.reorderLevel);
+    if (!Number.isFinite(value) || value < 0 || !hasAtMostThreeDecimalPlaces(value)) {
+      setNotice('حد التنبيه يجب ألا يكون سالبًا وبحد أقصى 3 خانات عشرية.');
+      return;
+    }
+    updateReorder.mutate({ balanceId: item.balanceId, value });
+  }
+
+  const totalItems = stockItems.length;
+  const inStockCount = allStockItems.filter((item) => item.quantityOnHand > 0).length;
+
+  return (
+    <section className="inventory-page" dir="rtl">
+      <header className="inventory-heading">
+        <div>
+          <span className="inventory-eyebrow">مساحة العمل / المخزون</span>
+          <h1>إدارة المخزون</h1>
+          <p>تابع الأرصدة لكل فرع، وسجّل الاستلام والصرف والتسويات مع سجل واضح لكل حركة.</p>
+        </div>
+        <div className="inventory-filters">
+          <label>
+            <span>الفرع</span>
+            <select
+              value={branchId}
+              onChange={(event) => setBranchId(event.target.value)}
+              disabled={branches.length === 0}
+            >
+              {branches.length === 0 && <option value="">لا يوجد فرع متاح</option>}
+              {branches.map((branch) => (
+                <option value={branch.id} key={branch.id}>
+                  {branch.name} · {branch.code}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>نوع النشاط</span>
+            <select
+              value={vertical}
+              onChange={(event) => setVertical(event.target.value as Vertical)}
+            >
+              {enabledVerticals.map((item) => (
+                <option value={item} key={item}>
+                  {item === 'restaurant' ? 'مطاعم' : 'متاجر'}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </header>
+
+      {!canManage && (
+        <p className="inventory-readonly">
+          يمكنك استعراض الأرصدة والحركات. تسجيل الحركات وتعديل حدود التنبيه متاحان للمالك والمدير
+          ومسؤول المخزون.
+        </p>
+      )}
+      {branchesQuery.isError && (
+        <p className="inventory-error" role="alert">
+          تعذر تحميل الفروع المتاحة لحسابك. {branchesQuery.error.message}
+        </p>
+      )}
+      {!branchId && (
+        <p className="inventory-empty">
+          لا يوجد فرع نشط متاح لحسابك. اطلب من مسؤول الشركة إضافتك إلى فرع.
+        </p>
+      )}
+
+      <div className="inventory-metrics">
+        <article className="inventory-metric-card">
+          <div className="inventory-metric-icon">
+            <Boxes size={19} />
+          </div>
+          <span>بنود المخزون المعروضة</span>
+          <strong>{formatQuantity(totalItems)}</strong>
+        </article>
+        <article className="inventory-metric-card">
+          <div className="inventory-metric-icon warning">
+            <AlertTriangle size={19} />
+          </div>
+          <span>أصناف عند حد التنبيه</span>
+          <strong>{formatQuantity(lowStockCount)}</strong>
+        </article>
+        <article className="inventory-metric-card">
+          <div className="inventory-metric-icon">
+            <Warehouse size={19} />
+          </div>
+          <span>أصناف لها رصيد متاح</span>
+          <strong>{formatQuantity(inStockCount)}</strong>
+        </article>
+      </div>
+
+      <div className="inventory-layout">
+        <div className="inventory-main-column">
+          <article className="inventory-panel">
+            <div className="inventory-panel-header">
+              <div className="inventory-panel-icon">
+                <Package size={20} />
+              </div>
+              <div>
+                <h2>أرصدة المنتجات</h2>
+                <p>الرصيد الحالي في الفرع المحدد</p>
+              </div>
+              <button
+                className="inventory-icon-button"
+                type="button"
+                aria-label="تحديث الأرصدة"
+                onClick={() => void stockQuery.refetch()}
+                disabled={stockQuery.isFetching}
+              >
+                <RefreshCw
+                  size={16}
+                  className={stockQuery.isFetching ? 'inventory-spinning' : ''}
+                />
+              </button>
+            </div>
+            <div className="inventory-toolbar">
+              <label className="inventory-search">
+                <Search size={17} />
+                <span className="inventory-sr-only">البحث عن منتج</span>
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="ابحث باسم المنتج..."
+                />
+              </label>
+              <label className="inventory-toggle">
+                <input
+                  type="checkbox"
+                  checked={lowStockOnly}
+                  onChange={(event) => setLowStockOnly(event.target.checked)}
+                />
+                الأصناف عند حد التنبيه
+              </label>
+            </div>
+
+            {stockQuery.isPending && <p className="inventory-empty">جارٍ تحميل الأرصدة...</p>}
+            {stockQuery.isError && (
+              <p className="inventory-error" role="alert">
+                {stockQuery.error.message}
+              </p>
+            )}
+            {!stockQuery.isPending && !stockQuery.isError && stockItems.length === 0 && (
+              <div className="inventory-empty-state">
+                <Boxes size={27} />
+                <strong>لا توجد أصناف مخزنية للعرض</strong>
+                <span>
+                  تأكد من تفعيل تتبع المخزون للمنتج في الكتالوج، أو سجّل رصيدًا افتتاحيًا أو أول
+                  استلام.
+                </span>
+              </div>
+            )}
+            {stockItems.length > 0 && (
+              <div className="inventory-stock-list">
+                {stockItems.map((item) => (
+                  <div
+                    className="inventory-stock-row"
+                    key={`${item.productId}:${item.variantId ?? 'product'}`}
+                  >
+                    <div className="inventory-product-symbol">
+                      <Package size={18} />
+                    </div>
+                    <div className="inventory-stock-copy">
+                      <strong>{item.name}</strong>
+                      <small>
+                        {item.sku ? `كود: ${item.sku}` : 'بدون كود'}
+                        {item.barcode ? ` · ${item.barcode}` : ''}
+                      </small>
+                      <small>آخر حركة: {formatDate(item.lastMovementAt)}</small>
+                    </div>
+                    <div className="inventory-quantity">
+                      <strong>{formatQuantity(item.quantityOnHand)}</strong>
+                      <span>{unitLabel(item.unitCode)}</span>
+                    </div>
+                    <span
+                      className={
+                        item.lowStock
+                          ? 'inventory-stock-status low'
+                          : 'inventory-stock-status normal'
+                      }
+                    >
+                      {item.lowStock
+                        ? 'أقل من حد التنبيه'
+                        : item.reorderLevel > 0
+                          ? 'الرصيد مناسب'
+                          : 'لم يحدد حد تنبيه'}
+                    </span>
+                    {canManage && (
+                      <div className="inventory-reorder-control">
+                        <label htmlFor={`reorder-${item.balanceId ?? item.productId}`}>
+                          حد التنبيه
+                        </label>
+                        <input
+                          id={`reorder-${item.balanceId ?? item.productId}`}
+                          type="number"
+                          min="0"
+                          max="1000000000"
+                          step="0.001"
+                          value={
+                            reorderValues[item.balanceId ?? item.productId] ??
+                            String(item.reorderLevel)
+                          }
+                          onChange={(event) =>
+                            setReorderValues((previous) => ({
+                              ...previous,
+                              [item.balanceId ?? item.productId]: event.target.value,
+                            }))
+                          }
+                          disabled={!item.balanceId}
+                        />
+                        <button
+                          type="button"
+                          disabled={!item.balanceId || updateReorder.isPending}
+                          onClick={() => saveReorderLevel(item)}
+                        >
+                          حفظ
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </article>
+
+          <article className="inventory-panel">
+            <div className="inventory-panel-header">
+              <div className="inventory-panel-icon">
+                <History size={20} />
+              </div>
+              <div>
+                <h2>سجل حركات المخزون</h2>
+                <p>آخر 30 حركة مسجلة لهذا الفرع</p>
+              </div>
+            </div>
+            {movementsQuery.isPending && (
+              <p className="inventory-empty">جارٍ تحميل سجل الحركات...</p>
+            )}
+            {movementsQuery.isError && (
+              <p className="inventory-error" role="alert">
+                {movementsQuery.error.message}
+              </p>
+            )}
+            {!movementsQuery.isPending &&
+              !movementsQuery.isError &&
+              movementsQuery.data?.length === 0 && (
+                <p className="inventory-empty">لا توجد حركات مسجلة لهذا الفرع بعد.</p>
+              )}
+            {!!movementsQuery.data?.length && (
+              <div className="inventory-movement-list">
+                {movementsQuery.data.map((movement) => {
+                  const delta = Number(movement.quantity_delta);
+                  return (
+                    <div className="inventory-movement-row" key={movement.id}>
+                      <div
+                        className={
+                          delta >= 0
+                            ? 'inventory-movement-icon incoming'
+                            : 'inventory-movement-icon outgoing'
+                        }
+                      >
+                        {delta >= 0 ? <ArrowDownToLine size={17} /> : <ArrowUpFromLine size={17} />}
+                      </div>
+                      <div className="inventory-movement-copy">
+                        <strong>
+                          {movement.product?.name ?? 'منتج غير متاح'}
+                          {movement.variant?.name ? ` — ${movement.variant.name}` : ''}
+                        </strong>
+                        <span>
+                          {movementLabel(movement.movement_type)} ·{' '}
+                          {formatDate(movement.created_at)}
+                        </span>
+                        {movement.notes && <small>{movement.notes}</small>}
+                      </div>
+                      <strong
+                        className={
+                          delta >= 0 ? 'inventory-delta positive' : 'inventory-delta negative'
+                        }
+                      >
+                        {delta > 0 ? '+' : ''}
+                        {formatQuantity(delta)}
+                      </strong>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </article>
+        </div>
+
+        {canManage && (
+          <aside className="inventory-side-column">
+            <article className="inventory-panel">
+              <div className="inventory-panel-header">
+                <div className="inventory-panel-icon">
+                  <Settings2 size={20} />
+                </div>
+                <div>
+                  <h2>تسجيل حركة جديدة</h2>
+                  <p>يتم تحديث الرصيد تلقائيًا مع حفظ الحركة</p>
+                </div>
+              </div>
+              <form className="inventory-form" onSubmit={submitMovement}>
+                <label htmlFor="inventory-item">المنتج</label>
+                <select
+                  id="inventory-item"
+                  required
+                  value={selectedScope}
+                  onChange={(event) => setSelectedScope(event.target.value)}
+                  disabled={allStockItems.length === 0}
+                >
+                  <option value="">
+                    {allStockItems.length ? 'اختر المنتج' : 'لا توجد منتجات قابلة للتتبع'}
+                  </option>
+                  {allStockItems.map((item) => (
+                    <option
+                      key={`${item.productId}:${item.variantId ?? ''}`}
+                      value={`${item.productId}:${item.variantId ?? ''}`}
+                    >
+                      {item.name} · الرصيد {formatQuantity(item.quantityOnHand)}{' '}
+                      {unitLabel(item.unitCode)}
+                    </option>
+                  ))}
+                </select>
+
+                <label htmlFor="inventory-movement-type">نوع الحركة</label>
+                <select
+                  id="inventory-movement-type"
+                  value={movementType}
+                  onChange={(event) => setMovementType(event.target.value as MovementInputType)}
+                >
+                  <option value="receipt">استلام توريد</option>
+                  <option value="return">مرتجع إلى المخزون</option>
+                  <option value="opening_balance">رصيد افتتاحي</option>
+                  <option value="adjustment">تسوية رصيد</option>
+                  <option value="waste">هالك أو تالف</option>
+                </select>
+
+                {movementType === 'adjustment' && (
+                  <>
+                    <label htmlFor="inventory-adjustment-direction">اتجاه التسوية</label>
+                    <select
+                      id="inventory-adjustment-direction"
+                      value={direction}
+                      onChange={(event) => setDirection(event.target.value as Direction)}
+                    >
+                      <option value="in">إضافة إلى الرصيد</option>
+                      <option value="out">صرف من الرصيد</option>
+                    </select>
+                  </>
+                )}
+
+                <label htmlFor="inventory-quantity">الكمية</label>
+                <input
+                  id="inventory-quantity"
+                  type="number"
+                  required
+                  min="0.001"
+                  max="1000000000"
+                  step="0.001"
+                  value={quantity}
+                  onChange={(event) => setQuantity(event.target.value)}
+                  dir="ltr"
+                />
+                <small className="inventory-field-hint">
+                  استخدم حتى 3 خانات عشرية حسب وحدة قياس المنتج.
+                </small>
+
+                <label htmlFor="inventory-notes">
+                  ملاحظات <span>اختياري</span>
+                </label>
+                <textarea
+                  id="inventory-notes"
+                  rows={3}
+                  maxLength={500}
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  placeholder="رقم فاتورة أو سبب التسوية..."
+                />
+
+                {createMovement.isError && (
+                  <p className="inventory-error" role="alert">
+                    {createMovement.error.message}
+                  </p>
+                )}
+                {updateReorder.isError && (
+                  <p className="inventory-error" role="alert">
+                    {updateReorder.error.message}
+                  </p>
+                )}
+                {notice && (
+                  <p className="inventory-success" role="status">
+                    {notice}
+                  </p>
+                )}
+                <button
+                  className="inventory-primary-button"
+                  type="submit"
+                  disabled={createMovement.isPending || !branchId || !selectedItem}
+                >
+                  {createMovement.isPending ? 'جارٍ تسجيل الحركة...' : 'تسجيل الحركة وتحديث الرصيد'}
+                </button>
+              </form>
+            </article>
+            <article className="inventory-note-panel">
+              <strong>كيف يتم الحفاظ على دقة الرصيد؟</strong>
+              <p>
+                كل عملية تُحفظ كسجل مستقل لا يمكن تعديله أو حذفه. الرصيد يُحدّث داخل نفس معاملة
+                قاعدة البيانات، ولا يُسمح بالصرف الذي يؤدي إلى رصيد سالب.
+              </p>
+              <p>إعادة إرسال نفس العملية بمفتاحها لا يكرر خصم أو إضافة الكمية.</p>
+            </article>
+          </aside>
+        )}
+      </div>
+    </section>
+  );
+}

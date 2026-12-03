@@ -1,1 +1,7 @@
-export type { BusinessVertical, PaymentStatus, SyncOperation, SyncOperationStatus, TenantContext } from '@pos/contracts';
+export type {
+  BusinessVertical,
+  PaymentStatus,
+  SyncOperation,
+  SyncOperationStatus,
+  TenantContext,
+} from '@pos/contracts';

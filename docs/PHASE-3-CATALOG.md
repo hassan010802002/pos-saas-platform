@@ -34,16 +34,16 @@ Composite foreign keys prevent cross-tenant references and prevent a product fro
 
 All routes are under `/api/v1/tenants/:tenantId/catalog` and require a valid Supabase access token:
 
-| Method | Route | Purpose |
-|---|---|---|
-| GET | `/categories?vertical=restaurant` | List active categories (up to 200) for the selected vertical |
-| POST | `/categories` | Create category |
-| PATCH | `/categories/:categoryId` | Update category |
-| GET | `/products?vertical=retail&limit=40` | List products using keyset pagination |
-| GET | `/products?vertical=retail&cursor=...` | Continue after a stable `(created_at, id)` cursor |
-| POST | `/products` | Atomically create a product and its category links through an invoker RPC |
-| PATCH | `/products/:productId` | Update product |
-| POST | `/products/:productId/variants` | Create product variant |
+| Method | Route                                  | Purpose                                                                   |
+| ------ | -------------------------------------- | ------------------------------------------------------------------------- |
+| GET    | `/categories?vertical=restaurant`      | List active categories (up to 200) for the selected vertical              |
+| POST   | `/categories`                          | Create category                                                           |
+| PATCH  | `/categories/:categoryId`              | Update category                                                           |
+| GET    | `/products?vertical=retail&limit=40`   | List products using keyset pagination                                     |
+| GET    | `/products?vertical=retail&cursor=...` | Continue after a stable `(created_at, id)` cursor                         |
+| POST   | `/products`                            | Atomically create a product and its category links through an invoker RPC |
+| PATCH  | `/products/:productId`                 | Update product                                                            |
+| POST   | `/products/:productId/variants`        | Create product variant                                                    |
 
 The tenant id in the URL is not trusted as authorization. PostgreSQL RLS and composite constraints enforce the actual membership and tenant boundary. Product pagination orders by `created_at DESC, id DESC`; the opaque cursor is validated and bound to the current tenant, vertical, search term, and inactive-record filter before use.
 

@@ -28,22 +28,28 @@ describe('catalog pagination helpers', () => {
   });
 
   it('rejects a cursor from another tenant or filter set', () => {
-    expect(() => decodeCatalogCursor(encodeCatalogCursor(cursor), {
-      ...cursorScope,
-      tenantId: '4b1a2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d',
-    })).toThrow(BadRequestException);
-    expect(() => decodeCatalogCursor(encodeCatalogCursor(cursor), {
-      ...cursorScope,
-      search: 'tea',
-    })).toThrow(BadRequestException);
+    expect(() =>
+      decodeCatalogCursor(encodeCatalogCursor(cursor), {
+        ...cursorScope,
+        tenantId: '4b1a2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d',
+      }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      decodeCatalogCursor(encodeCatalogCursor(cursor), {
+        ...cursorScope,
+        search: 'tea',
+      }),
+    ).toThrow(BadRequestException);
   });
 
   it('rejects malformed or tampered cursors', () => {
     expect(() => decodeCatalogCursor('not-a-cursor', cursorScope)).toThrow(BadRequestException);
-    const tampered = Buffer.from(JSON.stringify({
-      createdAt: '2026-12-02T15:00:00Z),id.gt.00000000-0000-4000-8000-000000000000',
-      id: cursor.id,
-    })).toString('base64url');
+    const tampered = Buffer.from(
+      JSON.stringify({
+        createdAt: '2026-12-02T15:00:00Z),id.gt.00000000-0000-4000-8000-000000000000',
+        id: cursor.id,
+      }),
+    ).toString('base64url');
     expect(() => decodeCatalogCursor(tampered, cursorScope)).toThrow(BadRequestException);
   });
 });
@@ -60,11 +66,10 @@ describe('CatalogService', () => {
     const factory = { create: vi.fn(() => client) };
     const service = new CatalogService(factory as unknown as SupabaseUserClientFactory);
 
-    await service.listCategories(
-      'd9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a',
-      'caller-access-token',
-      { vertical: 'restaurant', search: '50%_off' },
-    );
+    await service.listCategories('d9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a', 'caller-access-token', {
+      vertical: 'restaurant',
+      search: '50%_off',
+    });
 
     expect(factory.create).toHaveBeenCalledWith('caller-access-token');
     expect(client.from).toHaveBeenCalledWith('catalog_categories');
@@ -83,11 +88,11 @@ describe('CatalogService', () => {
     const factory = { create: vi.fn(() => client) };
     const service = new CatalogService(factory as unknown as SupabaseUserClientFactory);
 
-    await service.listProducts(
-      'd9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a',
-      'caller-access-token',
-      { vertical: 'retail', search: '50%_off', limit: 10 },
-    );
+    await service.listProducts('d9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a', 'caller-access-token', {
+      vertical: 'retail',
+      search: '50%_off',
+      limit: 10,
+    });
 
     expect(builder.ilike).toHaveBeenCalledWith('name', '%50\\%\\_off%');
   });
@@ -103,11 +108,10 @@ describe('CatalogService', () => {
     const factory = { create: vi.fn(() => client) };
     const service = new CatalogService(factory as unknown as SupabaseUserClientFactory);
 
-    await service.listProducts(
-      'd9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a',
-      'caller-access-token',
-      { vertical: 'retail', limit: 10 },
-    );
+    await service.listProducts('d9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a', 'caller-access-token', {
+      vertical: 'retail',
+      limit: 10,
+    });
 
     expect(factory.create).toHaveBeenCalledWith('caller-access-token');
     expect(client.from).toHaveBeenCalledWith('catalog_products');
@@ -116,7 +120,6 @@ describe('CatalogService', () => {
     expect(builder.limit).toHaveBeenCalledWith(11);
   });
 });
-
 
 describe('CatalogService product commands', () => {
   it('creates a product and category links through one caller-scoped RPC', async () => {
@@ -139,12 +142,18 @@ describe('CatalogService product commands', () => {
     );
 
     expect(factory.create).toHaveBeenCalledWith('caller-access-token');
-    expect(rpc).toHaveBeenCalledWith('create_catalog_product_with_categories', expect.objectContaining({
-      p_tenant_id: 'd9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a',
-      p_vertical: 'restaurant',
-      p_name: 'Coffee',
-      p_category_ids: ['4a3b2e1d-6c7f-4a8b-9c0d-1e2f3a4b5c6d'],
-    }));
-    expect(result).toEqual({ id: '8c16de47-ef66-4a24-b6c4-94b53e8f3e1b', name: 'Coffee' });
+    expect(rpc).toHaveBeenCalledWith(
+      'create_catalog_product_with_categories',
+      expect.objectContaining({
+        p_tenant_id: 'd9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a',
+        p_vertical: 'restaurant',
+        p_name: 'Coffee',
+        p_category_ids: ['4a3b2e1d-6c7f-4a8b-9c0d-1e2f3a4b5c6d'],
+      }),
+    );
+    expect(result).toEqual({
+      id: '8c16de47-ef66-4a24-b6c4-94b53e8f3e1b',
+      name: 'Coffee',
+    });
   });
 });

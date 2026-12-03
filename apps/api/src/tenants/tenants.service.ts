@@ -17,14 +17,16 @@ export class TenantsService {
     const supabase = this.clients.create(accessToken);
     const { data, error } = await supabase
       .from('tenant_memberships')
-      .select(`
+      .select(
+        `
         id,
         tenant_id,
         role,
         status,
         tenant:tenants!inner ( id, name, slug, status, enabled_verticals ),
         branch_memberships ( branch:branches ( id, code, name, timezone, is_active ) )
-      `)
+      `,
+      )
       .eq('user_id', userId)
       .eq('status', 'active')
       .order('created_at', { ascending: true });

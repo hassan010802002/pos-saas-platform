@@ -31,14 +31,18 @@ interface CatalogProduct {
   track_inventory: boolean;
   is_active: boolean;
   catalog_product_variants?: CatalogVariant[];
-  catalog_product_categories?: Array<{ category: { id: string; name: string; slug: string } | null }>;
+  catalog_product_categories?: Array<{
+    category: { id: string; name: string; slug: string } | null;
+  }>;
 }
 interface ProductPage {
   items: CatalogProduct[];
   nextCursor: string | null;
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:3000/api/v1').replace(/\/$/, '');
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:3000/api/v1'
+).replace(/\/$/, '');
 
 function formatUnitCode(code: string): string {
   const units: Record<string, string> = {
@@ -70,7 +74,8 @@ async function apiRequest<T>(path: string, accessToken: string, init?: RequestIn
     if (typeof body === 'object' && body !== null && 'message' in body) {
       const value = (body as { message?: unknown }).message;
       if (typeof value === 'string') message = value;
-      else if (Array.isArray(value) && value.every((item) => typeof item === 'string')) message = value.join('، ');
+      else if (Array.isArray(value) && value.every((item) => typeof item === 'string'))
+        message = value.join('، ');
     }
     throw new Error(message);
   }
@@ -94,8 +99,9 @@ export function CatalogPage() {
   const [trackInventory, setTrackInventory] = useState(true);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const accessToken = session?.access_token;
-  const canManage = ['owner', 'admin', 'manager'].includes(current.role)
-    && ['trialing', 'active'].includes(current.tenant.status);
+  const canManage =
+    ['owner', 'admin', 'manager'].includes(current.role) &&
+    ['trialing', 'active'].includes(current.tenant.status);
   const basePath = `/tenants/${encodeURIComponent(tenantId)}/catalog`;
   const categoriesKey = ['catalog', 'categories', tenantId, vertical] as const;
   const productsKey = ['catalog', 'products', tenantId, vertical, debouncedSearch] as const;
@@ -116,10 +122,8 @@ export function CatalogPage() {
   const categoriesQuery = useQuery({
     queryKey: categoriesKey,
     enabled: Boolean(accessToken),
-    queryFn: () => apiRequest<CatalogCategory[]>(
-      `${basePath}/categories?vertical=${vertical}`,
-      accessToken!,
-    ),
+    queryFn: () =>
+      apiRequest<CatalogCategory[]>(`${basePath}/categories?vertical=${vertical}`, accessToken!),
   });
 
   const productsQuery = useInfiniteQuery({
@@ -136,10 +140,15 @@ export function CatalogPage() {
   });
 
   const createCategory = useMutation({
-    mutationFn: () => apiRequest<CatalogCategory>(`${basePath}/categories`, accessToken!, {
-      method: 'POST',
-      body: JSON.stringify({ vertical, name: categoryName.trim(), slug: categorySlug.trim().toLowerCase() }),
-    }),
+    mutationFn: () =>
+      apiRequest<CatalogCategory>(`${basePath}/categories`, accessToken!, {
+        method: 'POST',
+        body: JSON.stringify({
+          vertical,
+          name: categoryName.trim(),
+          slug: categorySlug.trim().toLowerCase(),
+        }),
+      }),
     onSuccess: async () => {
       setCategoryName('');
       setCategorySlug('');
@@ -148,24 +157,27 @@ export function CatalogPage() {
   });
 
   const createProduct = useMutation({
-    mutationFn: () => apiRequest<CatalogProduct>(`${basePath}/products`, accessToken!, {
-      method: 'POST',
-      body: JSON.stringify({
-        vertical,
-        name: productName.trim(),
-        sku: productSku.trim() || undefined,
-        barcode: productBarcode.trim() || undefined,
-        trackInventory,
-        categoryIds: selectedCategoryIds,
+    mutationFn: () =>
+      apiRequest<CatalogProduct>(`${basePath}/products`, accessToken!, {
+        method: 'POST',
+        body: JSON.stringify({
+          vertical,
+          name: productName.trim(),
+          sku: productSku.trim() || undefined,
+          barcode: productBarcode.trim() || undefined,
+          trackInventory,
+          categoryIds: selectedCategoryIds,
+        }),
       }),
-    }),
     onSuccess: async () => {
       setProductName('');
       setProductSku('');
       setProductBarcode('');
       setTrackInventory(true);
       setSelectedCategoryIds([]);
-      await queryClient.invalidateQueries({ queryKey: ['catalog', 'products', tenantId] });
+      await queryClient.invalidateQueries({
+        queryKey: ['catalog', 'products', tenantId],
+      });
     },
   });
 
@@ -194,68 +206,132 @@ export function CatalogPage() {
         </div>
         <label className="catalog-vertical-select">
           <span>نوع النشاط</span>
-          <select value={vertical} onChange={(event) => setVertical(event.target.value as Vertical)}>
-            {enabledVerticals.map((item) => <option value={item} key={item}>{item === 'restaurant' ? 'مطاعم' : 'متاجر'}</option>)}
+          <select
+            value={vertical}
+            onChange={(event) => setVertical(event.target.value as Vertical)}
+          >
+            {enabledVerticals.map((item) => (
+              <option value={item} key={item}>
+                {item === 'restaurant' ? 'مطاعم' : 'متاجر'}
+              </option>
+            ))}
           </select>
         </label>
       </header>
 
-      {!canManage && <p className="catalog-notice">يمكنك استعراض البيانات، لكن إضافة المنتجات والتصنيفات متاحة للمالك والمدير فقط.</p>}
+      {!canManage && (
+        <p className="catalog-notice">
+          يمكنك استعراض البيانات، لكن إضافة المنتجات والتصنيفات متاحة للمالك والمدير فقط.
+        </p>
+      )}
 
       <div className="catalog-layout">
         <div className="catalog-main-column">
           <article className="catalog-panel">
             <div className="catalog-panel-heading">
-              <div className="catalog-panel-icon"><Boxes size={19} /></div>
-              <div><h2>المنتجات</h2><p>{products.length} منتج في الصفحة الحالية</p></div>
+              <div className="catalog-panel-icon">
+                <Boxes size={19} />
+              </div>
+              <div>
+                <h2>المنتجات</h2>
+                <p>{products.length} منتج في الصفحة الحالية</p>
+              </div>
             </div>
             <label className="catalog-search">
               <Search size={17} />
               <span className="sr-only">البحث عن منتج</span>
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث باسم المنتج أو الكود..." />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="ابحث باسم المنتج أو الكود..."
+              />
             </label>
 
             {productsQuery.isPending && <p className="catalog-empty">جارٍ تحميل المنتجات...</p>}
-            {productsQuery.isError && <p className="catalog-error" role="alert">{productsQuery.error.message}</p>}
+            {productsQuery.isError && (
+              <p className="catalog-error" role="alert">
+                {productsQuery.error.message}
+              </p>
+            )}
             {!productsQuery.isPending && !productsQuery.isError && products.length === 0 && (
-              <p className="catalog-empty">لا توجد منتجات مضافة لهذا النشاط حتى الآن. أضف أول منتج من النموذج.</p>
+              <p className="catalog-empty">
+                لا توجد منتجات مضافة لهذا النشاط حتى الآن. أضف أول منتج من النموذج.
+              </p>
             )}
             {products.length > 0 && (
               <div className="catalog-product-list">
                 {products.map((product) => (
                   <article className="catalog-product-row" key={product.id}>
-                    <div className="catalog-product-thumb"><PackagePlus size={20} /></div>
+                    <div className="catalog-product-thumb">
+                      <PackagePlus size={20} />
+                    </div>
                     <div className="catalog-product-copy">
                       <strong>{product.name}</strong>
-                      <span>{product.sku ? `كود المنتج: ${product.sku}` : 'بدون كود منتج'}{product.barcode ? ` · ${product.barcode}` : ''}</span>
-                      <small>{product.catalog_product_variants?.length ?? 0} نوع إضافي · وحدة القياس: {formatUnitCode(product.unit_code)}</small>
+                      <span>
+                        {product.sku ? `كود المنتج: ${product.sku}` : 'بدون كود منتج'}
+                        {product.barcode ? ` · ${product.barcode}` : ''}
+                      </span>
+                      <small>
+                        {product.catalog_product_variants?.length ?? 0} نوع إضافي · وحدة القياس:{' '}
+                        {formatUnitCode(product.unit_code)}
+                      </small>
                       {!!product.catalog_product_categories?.length && (
                         <span className="catalog-product-categories">
-                          {product.catalog_product_categories.flatMap((item) => item.category ? [item.category.name] : []).join('، ')}
+                          {product.catalog_product_categories
+                            .flatMap((item) => (item.category ? [item.category.name] : []))
+                            .join('، ')}
                         </span>
                       )}
                     </div>
-                    <span className={product.is_active ? 'catalog-status active' : 'catalog-status inactive'}>{product.is_active ? 'نشط' : 'غير نشط'}</span>
+                    <span
+                      className={
+                        product.is_active ? 'catalog-status active' : 'catalog-status inactive'
+                      }
+                    >
+                      {product.is_active ? 'نشط' : 'غير نشط'}
+                    </span>
                   </article>
                 ))}
               </div>
             )}
             {productsQuery.hasNextPage && (
-              <button className="catalog-secondary-button catalog-load-more" type="button" disabled={productsQuery.isFetchingNextPage} onClick={() => void productsQuery.fetchNextPage()}>
+              <button
+                className="catalog-secondary-button catalog-load-more"
+                type="button"
+                disabled={productsQuery.isFetchingNextPage}
+                onClick={() => void productsQuery.fetchNextPage()}
+              >
                 {productsQuery.isFetchingNextPage ? 'جارٍ التحميل...' : 'تحميل المزيد'}
               </button>
             )}
-            {productsQuery.isRefetching && <span className="catalog-refresh"><RefreshCw size={13} /> تحديث البيانات</span>}
+            {productsQuery.isRefetching && (
+              <span className="catalog-refresh">
+                <RefreshCw size={13} /> تحديث البيانات
+              </span>
+            )}
           </article>
 
           <article className="catalog-panel">
             <div className="catalog-panel-heading">
-              <div className="catalog-panel-icon"><Layers3 size={19} /></div>
-              <div><h2>التصنيفات</h2><p>تنظيم المنتجات حسب نوع النشاط</p></div>
+              <div className="catalog-panel-icon">
+                <Layers3 size={19} />
+              </div>
+              <div>
+                <h2>التصنيفات</h2>
+                <p>تنظيم المنتجات حسب نوع النشاط</p>
+              </div>
             </div>
             {categoriesQuery.isPending && <p className="catalog-empty">جارٍ تحميل التصنيفات...</p>}
-            {categoriesQuery.isError && <p className="catalog-error" role="alert">{categoriesQuery.error.message}</p>}
-            {!categoriesQuery.isPending && !categoriesQuery.isError && categoriesQuery.data?.length === 0 && <p className="catalog-empty">لا توجد تصنيفات مضافة بعد.</p>}
+            {categoriesQuery.isError && (
+              <p className="catalog-error" role="alert">
+                {categoriesQuery.error.message}
+              </p>
+            )}
+            {!categoriesQuery.isPending &&
+              !categoriesQuery.isError &&
+              categoriesQuery.data?.length === 0 && (
+                <p className="catalog-empty">لا توجد تصنيفات مضافة بعد.</p>
+              )}
             {!!categoriesQuery.data?.length && (
               <div className="catalog-category-list">
                 {categoriesQuery.data.map((category) => (
@@ -272,14 +348,42 @@ export function CatalogPage() {
         {canManage && (
           <aside className="catalog-side-column">
             <article className="catalog-panel">
-              <div className="catalog-panel-heading"><div><h2>إضافة منتج</h2><p>إنشاء سجل منتج جديد</p></div></div>
+              <div className="catalog-panel-heading">
+                <div>
+                  <h2>إضافة منتج</h2>
+                  <p>إنشاء سجل منتج جديد</p>
+                </div>
+              </div>
               <form className="catalog-form" onSubmit={submitProduct}>
                 <label htmlFor="catalog-product-name">اسم المنتج</label>
-                <input id="catalog-product-name" required minLength={1} maxLength={180} value={productName} onChange={(event) => setProductName(event.target.value)} />
-                <label htmlFor="catalog-product-sku">كود المنتج <span>اختياري</span></label>
-                <input id="catalog-product-sku" maxLength={80} value={productSku} onChange={(event) => setProductSku(event.target.value.toUpperCase())} dir="ltr" />
-                <label htmlFor="catalog-product-barcode">الباركود <span>اختياري</span></label>
-                <input id="catalog-product-barcode" maxLength={80} value={productBarcode} onChange={(event) => setProductBarcode(event.target.value)} dir="ltr" />
+                <input
+                  id="catalog-product-name"
+                  required
+                  minLength={1}
+                  maxLength={180}
+                  value={productName}
+                  onChange={(event) => setProductName(event.target.value)}
+                />
+                <label htmlFor="catalog-product-sku">
+                  كود المنتج <span>اختياري</span>
+                </label>
+                <input
+                  id="catalog-product-sku"
+                  maxLength={80}
+                  value={productSku}
+                  onChange={(event) => setProductSku(event.target.value.toUpperCase())}
+                  dir="ltr"
+                />
+                <label htmlFor="catalog-product-barcode">
+                  الباركود <span>اختياري</span>
+                </label>
+                <input
+                  id="catalog-product-barcode"
+                  maxLength={80}
+                  value={productBarcode}
+                  onChange={(event) => setProductBarcode(event.target.value)}
+                  dir="ltr"
+                />
                 {categoriesQuery.data && categoriesQuery.data.length > 0 && (
                   <fieldset className="catalog-category-picker">
                     <legend>التصنيفات</legend>
@@ -288,35 +392,93 @@ export function CatalogPage() {
                         <input
                           type="checkbox"
                           checked={selectedCategoryIds.includes(category.id)}
-                          onChange={(event) => setSelectedCategoryIds((current) => event.target.checked
-                            ? [...current, category.id]
-                            : current.filter((id) => id !== category.id))}
+                          onChange={(event) =>
+                            setSelectedCategoryIds((current) =>
+                              event.target.checked
+                                ? [...current, category.id]
+                                : current.filter((id) => id !== category.id),
+                            )
+                          }
                         />
                         {category.name}
                       </label>
                     ))}
                   </fieldset>
                 )}
-                <label className="catalog-checkbox"><input type="checkbox" checked={trackInventory} onChange={(event) => setTrackInventory(event.target.checked)} /> تتبع الكمية بالمخزون</label>
-                {createProduct.isError && <p className="catalog-error" role="alert">{createProduct.error.message}</p>}
-                {createProduct.isSuccess && <p className="catalog-success" role="status">تمت إضافة المنتج.</p>}
-                <button className="catalog-primary-button" type="submit" disabled={createProduct.isPending}>
+                <label className="catalog-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={trackInventory}
+                    onChange={(event) => setTrackInventory(event.target.checked)}
+                  />{' '}
+                  تتبع الكمية بالمخزون
+                </label>
+                {createProduct.isError && (
+                  <p className="catalog-error" role="alert">
+                    {createProduct.error.message}
+                  </p>
+                )}
+                {createProduct.isSuccess && (
+                  <p className="catalog-success" role="status">
+                    تمت إضافة المنتج.
+                  </p>
+                )}
+                <button
+                  className="catalog-primary-button"
+                  type="submit"
+                  disabled={createProduct.isPending}
+                >
                   {createProduct.isPending ? 'جارٍ الحفظ...' : 'حفظ المنتج'}
                 </button>
               </form>
             </article>
 
             <article className="catalog-panel">
-              <div className="catalog-panel-heading"><div><h2>إضافة تصنيف</h2><p>أنشئ تصنيفًا لتنظيم الكتالوج</p></div></div>
+              <div className="catalog-panel-heading">
+                <div>
+                  <h2>إضافة تصنيف</h2>
+                  <p>أنشئ تصنيفًا لتنظيم الكتالوج</p>
+                </div>
+              </div>
               <form className="catalog-form" onSubmit={submitCategory}>
                 <label htmlFor="catalog-category-name">اسم التصنيف</label>
-                <input id="catalog-category-name" required minLength={1} maxLength={120} value={categoryName} onChange={(event) => setCategoryName(event.target.value)} />
+                <input
+                  id="catalog-category-name"
+                  required
+                  minLength={1}
+                  maxLength={120}
+                  value={categoryName}
+                  onChange={(event) => setCategoryName(event.target.value)}
+                />
                 <label htmlFor="catalog-category-slug">كود التصنيف</label>
-                <input id="catalog-category-slug" required maxLength={120} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={categorySlug} onChange={(event) => setCategorySlug(event.target.value.toLowerCase())} dir="ltr" placeholder="hot-drinks" />
-                <small className="catalog-field-hint">اكتب أحرفًا إنجليزية صغيرة وأرقامًا، واستخدم الشرطة للفصل بين الكلمات.</small>
-                {createCategory.isError && <p className="catalog-error" role="alert">{createCategory.error.message}</p>}
-                {createCategory.isSuccess && <p className="catalog-success" role="status">تمت إضافة التصنيف.</p>}
-                <button className="catalog-primary-button" type="submit" disabled={createCategory.isPending}>
+                <input
+                  id="catalog-category-slug"
+                  required
+                  maxLength={120}
+                  pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                  value={categorySlug}
+                  onChange={(event) => setCategorySlug(event.target.value.toLowerCase())}
+                  dir="ltr"
+                  placeholder="hot-drinks"
+                />
+                <small className="catalog-field-hint">
+                  اكتب أحرفًا إنجليزية صغيرة وأرقامًا، واستخدم الشرطة للفصل بين الكلمات.
+                </small>
+                {createCategory.isError && (
+                  <p className="catalog-error" role="alert">
+                    {createCategory.error.message}
+                  </p>
+                )}
+                {createCategory.isSuccess && (
+                  <p className="catalog-success" role="status">
+                    تمت إضافة التصنيف.
+                  </p>
+                )}
+                <button
+                  className="catalog-primary-button"
+                  type="submit"
+                  disabled={createCategory.isPending}
+                >
                   {createCategory.isPending ? 'جارٍ الحفظ...' : 'حفظ التصنيف'}
                 </button>
               </form>

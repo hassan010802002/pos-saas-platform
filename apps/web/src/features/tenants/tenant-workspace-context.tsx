@@ -38,9 +38,7 @@ export function TenantWorkspaceProvider({
   children,
 }: PropsWithChildren<{ value: TenantWorkspaceContextValue }>) {
   return (
-    <TenantWorkspaceContext.Provider value={value}>
-      {children}
-    </TenantWorkspaceContext.Provider>
+    <TenantWorkspaceContext.Provider value={value}>{children}</TenantWorkspaceContext.Provider>
   );
 }
 

@@ -10,10 +10,13 @@ export function AuthGate() {
     return (
       <main className="auth-screen" dir="rtl">
         <section className="auth-card" role="alert">
-          <div className="auth-brand-mark" aria-hidden="true">P</div>
+          <div className="auth-brand-mark" aria-hidden="true">
+            P
+          </div>
           <h1>إعداد الاتصال مطلوب</h1>
           <p className="auth-description">
-            أضف VITE_SUPABASE_URL و VITE_SUPABASE_PUBLISHABLE_KEY إلى ملف البيئة المحلي، ثم أعد تشغيل واجهة التطبيق.
+            أضف VITE_SUPABASE_URL و VITE_SUPABASE_PUBLISHABLE_KEY إلى ملف البيئة المحلي، ثم أعد
+            تشغيل واجهة التطبيق.
           </p>
         </section>
       </main>
@@ -21,8 +24,18 @@ export function AuthGate() {
   }
 
   if (loading) {
-    return <main className="auth-screen" aria-live="polite">جارٍ التحقق من جلسة المستخدم...</main>;
+    return (
+      <main className="auth-screen" aria-live="polite">
+        جارٍ التحقق من جلسة المستخدم...
+      </main>
+    );
   }
 
-  return user ? <TenantWorkspaceGate><App /></TenantWorkspaceGate> : <SignInPage />;
+  return user ? (
+    <TenantWorkspaceGate>
+      <App />
+    </TenantWorkspaceGate>
+  ) : (
+    <SignInPage />
+  );
 }

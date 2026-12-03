@@ -70,10 +70,12 @@ describe('SupabaseJwtVerifier', () => {
   });
 
   it('refuses shared JWT secrets in staging, production, or hosted Supabase URLs', () => {
-    expect(() => new SupabaseJwtVerifier(makeConfig('production', localSecret, 'production')))
-      .toThrow(/only for loopback local\/test Supabase URLs/i);
-    expect(() => new SupabaseJwtVerifier(makeConfig('staging', localSecret)))
-      .toThrow(/only for loopback local\/test Supabase URLs/i);
+    expect(
+      () => new SupabaseJwtVerifier(makeConfig('production', localSecret, 'production')),
+    ).toThrow(/only for loopback local\/test Supabase URLs/i);
+    expect(() => new SupabaseJwtVerifier(makeConfig('staging', localSecret))).toThrow(
+      /only for loopback local\/test Supabase URLs/i,
+    );
 
     const hostedValues = {
       APP_ENV: 'local',
@@ -84,10 +86,15 @@ describe('SupabaseJwtVerifier', () => {
     };
     const hostedConfig = {
       get: (key: string) => hostedValues[key as keyof typeof hostedValues],
-      getOrThrow: (key: string) => hostedValues[key as keyof typeof hostedValues] ?? (() => { throw new Error(`Missing config: ${key}`); })(),
+      getOrThrow: (key: string) =>
+        hostedValues[key as keyof typeof hostedValues] ??
+        (() => {
+          throw new Error(`Missing config: ${key}`);
+        })(),
     } as unknown as ConfigService;
-    expect(() => new SupabaseJwtVerifier(hostedConfig))
-      .toThrow(/only for loopback local\/test Supabase URLs/i);
+    expect(() => new SupabaseJwtVerifier(hostedConfig)).toThrow(
+      /only for loopback local\/test Supabase URLs/i,
+    );
   });
 
   it('rejects tokens whose signed role is not authenticated', async () => {

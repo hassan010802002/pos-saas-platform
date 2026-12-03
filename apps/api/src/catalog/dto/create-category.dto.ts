@@ -17,19 +17,19 @@ export class CreateCategoryDto {
   @IsIn(['restaurant', 'retail'])
   vertical!: CatalogVertical;
 
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @Length(1, 120)
   name!: string;
 
-  @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   @IsString()
   @Length(1, 120)
   @Matches(/^[a-z0-9]+(-[a-z0-9]+)*$/)
   slug!: string;
 
   @IsOptional()
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MaxLength(1000)
   description?: string;

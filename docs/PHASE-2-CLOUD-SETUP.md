@@ -3,7 +3,7 @@
 Project: `POS SaaS Platform`  
 Project ref: `wfgytxqaddbgfulqyacd`  
 Region: `eu-west-3`  
-Database: PostgreSQL 17.12  
+Database: PostgreSQL 17.12
 
 This project is separate from the legacy `My Project` POS/printing database.
 

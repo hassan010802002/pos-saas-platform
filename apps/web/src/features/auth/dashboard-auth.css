@@ -1,6 +1,16 @@
 /* Authenticated workspace identity and account actions. */
-.user-identity { min-width: 0; flex: 1; }
-.user-identity strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: right; }
+.user-identity {
+  min-width: 0;
+  flex: 1;
+}
+.user-identity strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: ltr;
+  text-align: right;
+}
 .logout-button {
   display: inline-grid;
   place-items: center;
@@ -13,10 +23,44 @@
   color: #c2cfdd;
   cursor: pointer;
 }
-.logout-button:hover:not(:disabled) { border-color: #59718a; background: #1c344c; }
-.logout-button:disabled { opacity: .5; cursor: wait; }
-.app-auth-error { margin: 0 0 14px; padding: 11px 14px; border: 1px solid #f0c8ca; border-radius: 11px; color: var(--danger); background: var(--danger-soft); }
-.tenant-current { min-width: 0; flex: 1; display: grid; gap: 2px; }
-.tenant-current strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tenant-selector { max-width: 118px; min-width: 56px; border: 1px solid rgb(255 255 255 / 17%); border-radius: 8px; padding: 6px; background: transparent; color: #f4f7fb; font-size: 11px; }
-.tenant-selector option { color: #17263a; background: #fff; }
+.logout-button:hover:not(:disabled) {
+  border-color: #59718a;
+  background: #1c344c;
+}
+.logout-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.app-auth-error {
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border: 1px solid #f0c8ca;
+  border-radius: 11px;
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.tenant-current {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.tenant-current strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tenant-selector {
+  max-width: 118px;
+  min-width: 56px;
+  border: 1px solid rgb(255 255 255 / 17%);
+  border-radius: 8px;
+  padding: 6px;
+  background: transparent;
+  color: #f4f7fb;
+  font-size: 11px;
+}
+.tenant-selector option {
+  color: #17263a;
+  background: #fff;
+}

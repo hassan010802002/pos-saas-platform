@@ -16,14 +16,17 @@ import type { CreateProductVariantDto } from './dto/create-product-variant.dto';
 import type { ListCatalogDto } from './dto/list-catalog.dto';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const TIMESTAMPTZ_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+const TIMESTAMPTZ_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export function decodeCatalogCursor(
   value: string,
   scope: Pick<ProductCursor, 'tenantId' | 'vertical' | 'search' | 'includeInactive'>,
 ): ProductCursor {
   try {
-    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as Partial<ProductCursor>;
+    const parsed = JSON.parse(
+      Buffer.from(value, 'base64url').toString('utf8'),
+    ) as Partial<ProductCursor>;
     if (
       typeof parsed.createdAt !== 'string' ||
       !TIMESTAMPTZ_PATTERN.test(parsed.createdAt) ||
@@ -46,7 +49,9 @@ export function decodeCatalogCursor(
       includeInactive: scope.includeInactive,
     };
   } catch {
-    throw new BadRequestException('The catalog cursor is invalid for these filters. Refresh the product list and try again.');
+    throw new BadRequestException(
+      'The catalog cursor is invalid for these filters. Refresh the product list and try again.',
+    );
   }
 }
 
@@ -60,10 +65,20 @@ export class CatalogService {
 
   private throwDatabaseError(error: { code?: string; message?: string }): never {
     if (error.code === '23505' || error.code === '23P01') {
-      throw new ConflictException('A category, product, SKU, or barcode with this identifier already exists.');
+      throw new ConflictException(
+        'A category, product, SKU, or barcode with this identifier already exists.',
+      );
     }
-    if (error.code === '23503' || error.code === '23514' || error.code === '23502' || error.code === '22P02' || error.code === '22023') {
-      throw new BadRequestException('The catalog data is invalid or references an unavailable record.');
+    if (
+      error.code === '23503' ||
+      error.code === '23514' ||
+      error.code === '23502' ||
+      error.code === '22P02' ||
+      error.code === '22023'
+    ) {
+      throw new BadRequestException(
+        'The catalog data is invalid or references an unavailable record.',
+      );
     }
     if (error.code === '42501') {
       throw new ForbiddenException('You do not have permission to manage this catalog.');
@@ -75,7 +90,9 @@ export class CatalogService {
     const supabase = this.clients.create(accessToken);
     let query = supabase
       .from('catalog_categories')
-      .select('id,tenant_id,vertical,parent_id,name,slug,description,sort_order,is_active,created_at,updated_at')
+      .select(
+        'id,tenant_id,vertical,parent_id,name,slug,description,sort_order,is_active,created_at,updated_at',
+      )
       .eq('tenant_id', tenantId)
       .eq('vertical', filters.vertical)
       .order('sort_order', { ascending: true })
@@ -113,7 +130,12 @@ export class CatalogService {
     return data;
   }
 
-  async updateCategory(tenantId: string, categoryId: string, accessToken: string, dto: UpdateCategoryDto) {
+  async updateCategory(
+    tenantId: string,
+    categoryId: string,
+    accessToken: string,
+    dto: UpdateCategoryDto,
+  ) {
     const supabase = this.clients.create(accessToken);
     const patch: Record<string, unknown> = {};
     if (dto.name !== undefined) patch.name = dto.name;
@@ -122,7 +144,8 @@ export class CatalogService {
     if (dto.parentId !== undefined) patch.parent_id = dto.parentId;
     if (dto.sortOrder !== undefined) patch.sort_order = dto.sortOrder;
     if (dto.isActive !== undefined) patch.is_active = dto.isActive;
-    if (Object.keys(patch).length === 0) throw new BadRequestException('At least one category field must be supplied.');
+    if (Object.keys(patch).length === 0)
+      throw new BadRequestException('At least one category field must be supplied.');
 
     const { data, error } = await supabase
       .from('catalog_categories')
@@ -142,12 +165,14 @@ export class CatalogService {
     const limit = filters.limit ?? 50;
     let query = supabase
       .from('catalog_products')
-      .select(`
+      .select(
+        `
         id,tenant_id,vertical,name,description,sku,barcode,unit_code,
         track_inventory,is_active,created_at,updated_at,
         catalog_product_variants(id,name,sku,barcode,attributes,sort_order,is_active),
         catalog_product_categories(category:catalog_categories(id,name,slug))
-      `)
+      `,
+      )
       .eq('tenant_id', tenantId)
       .eq('vertical', filters.vertical)
       .order('created_at', { ascending: false })
@@ -166,7 +191,9 @@ export class CatalogService {
         search: filters.search?.trim() ?? '',
         includeInactive: filters.includeInactive ?? false,
       });
-      query = query.or(`created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`);
+      query = query.or(
+        `created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`,
+      );
     }
 
     const { data, error } = await query;
@@ -175,16 +202,17 @@ export class CatalogService {
     const hasMore = rows.length > limit;
     const items = hasMore ? rows.slice(0, limit) : rows;
     const last = items.at(-1) as { created_at?: string; id?: string } | undefined;
-    const nextCursor = hasMore && last?.created_at && last.id
-      ? encodeCatalogCursor({
-          createdAt: last.created_at,
-          id: last.id,
-          tenantId,
-          vertical: filters.vertical,
-          search: filters.search?.trim() ?? '',
-          includeInactive: filters.includeInactive ?? false,
-        })
-      : null;
+    const nextCursor =
+      hasMore && last?.created_at && last.id
+        ? encodeCatalogCursor({
+            createdAt: last.created_at,
+            id: last.id,
+            tenantId,
+            vertical: filters.vertical,
+            search: filters.search?.trim() ?? '',
+            includeInactive: filters.includeInactive ?? false,
+          })
+        : null;
 
     return { items, nextCursor };
   }
@@ -211,7 +239,12 @@ export class CatalogService {
     return product;
   }
 
-  async updateProduct(tenantId: string, productId: string, accessToken: string, dto: UpdateProductDto) {
+  async updateProduct(
+    tenantId: string,
+    productId: string,
+    accessToken: string,
+    dto: UpdateProductDto,
+  ) {
     const supabase = this.clients.create(accessToken);
     const patch: Record<string, unknown> = {};
     if (dto.name !== undefined) patch.name = dto.name;
@@ -221,7 +254,8 @@ export class CatalogService {
     if (dto.unitCode !== undefined) patch.unit_code = dto.unitCode;
     if (dto.trackInventory !== undefined) patch.track_inventory = dto.trackInventory;
     if (dto.isActive !== undefined) patch.is_active = dto.isActive;
-    if (Object.keys(patch).length === 0) throw new BadRequestException('At least one product field must be supplied.');
+    if (Object.keys(patch).length === 0)
+      throw new BadRequestException('At least one product field must be supplied.');
 
     const { data, error } = await supabase
       .from('catalog_products')
@@ -236,7 +270,12 @@ export class CatalogService {
     return data;
   }
 
-  async createVariant(tenantId: string, productId: string, accessToken: string, dto: CreateProductVariantDto) {
+  async createVariant(
+    tenantId: string,
+    productId: string,
+    accessToken: string,
+    dto: CreateProductVariantDto,
+  ) {
     const supabase = this.clients.create(accessToken);
     const { data, error } = await supabase
       .from('catalog_product_variants')

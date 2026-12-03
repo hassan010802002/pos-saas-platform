@@ -16,5 +16,11 @@
   background: #173d43;
   color: #a5eadb;
 }
-.sidebar nav .nav-item:disabled { opacity: .42; cursor: not-allowed; }
-.sidebar nav .nav-item:focus-visible { outline: 2px solid #8ee0d0; outline-offset: 2px; }
+.sidebar nav .nav-item:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.sidebar nav .nav-item:focus-visible {
+  outline: 2px solid #8ee0d0;
+  outline-offset: 2px;
+}

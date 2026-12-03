@@ -1,0 +1,346 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  InternalServerErrorException,
+} from '@nestjs/common';
+import { SupabaseUserClientFactory } from '../tenants/supabase-user-client.factory';
+import type { CreateInventoryMovementDto } from './dto/create-inventory-movement.dto';
+import type { InventoryQueryDto } from './dto/inventory-query.dto';
+import type { UpdateReorderLevelDto } from './dto/update-reorder-level.dto';
+import type { InventoryQuantityChange } from './inventory.types';
+
+interface InventoryVariantRow {
+  id: string;
+  name: string;
+  sku: string | null;
+  barcode: string | null;
+  is_active: boolean;
+}
+
+interface InventoryProductRow {
+  id: string;
+  vertical: string;
+  name: string;
+  sku: string | null;
+  barcode: string | null;
+  unit_code: string;
+  track_inventory: boolean;
+  is_active: boolean;
+  catalog_product_variants: InventoryVariantRow[] | null;
+}
+
+interface InventoryBalanceRow {
+  id: string;
+  product_id: string;
+  variant_id: string | null;
+  quantity_on_hand: number | string;
+  reorder_level: number | string;
+  last_movement_at: string | null;
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function hasAtMostThreeDecimalPlaces(value: number): boolean {
+  const scaled = value * 1000;
+  const nearestInteger = Math.round(scaled);
+  // Allow only floating-point representation noise, not a real fourth decimal place.
+  const tolerance = Math.max(1, Math.abs(scaled)) * Number.EPSILON * 4;
+  return Math.abs(scaled - nearestInteger) <= tolerance;
+}
+
+export function toInventoryQuantityChange(
+  dto: Pick<CreateInventoryMovementDto, 'movementType' | 'direction' | 'quantity'>,
+): InventoryQuantityChange {
+  if (
+    !Number.isFinite(dto.quantity) ||
+    dto.quantity <= 0 ||
+    dto.quantity > 1_000_000_000 ||
+    !hasAtMostThreeDecimalPlaces(dto.quantity)
+  ) {
+    throw new BadRequestException('الكمية يجب أن تكون أكبر من صفر وبحد أقصى 3 خانات عشرية.');
+  }
+
+  switch (dto.movementType) {
+    case 'opening_balance':
+    case 'receipt':
+    case 'return':
+      if (dto.direction !== undefined)
+        throw new BadRequestException('لا يمكن تحديد اتجاه يدوي لهذا النوع من الحركة.');
+      return { movementType: dto.movementType, quantityDelta: dto.quantity };
+    case 'adjustment':
+      if (dto.direction !== 'in' && dto.direction !== 'out') {
+        throw new BadRequestException('حدد ما إذا كانت التسوية إضافة أم صرفًا.');
+      }
+      return {
+        movementType: dto.direction === 'in' ? 'adjustment_in' : 'adjustment_out',
+        quantityDelta: dto.direction === 'in' ? dto.quantity : -dto.quantity,
+      };
+    case 'waste':
+      if (dto.direction !== undefined)
+        throw new BadRequestException('حركة الهالك تُخصم من الرصيد تلقائيًا.');
+      return { movementType: 'waste', quantityDelta: -dto.quantity };
+    default: {
+      const exhaustive: never = dto.movementType;
+      throw new BadRequestException(`نوع حركة غير مدعوم: ${String(exhaustive)}`);
+    }
+  }
+}
+
+@Injectable()
+export class InventoryService {
+  constructor(private readonly clients: SupabaseUserClientFactory) {}
+
+  private throwDatabaseError(error: { code?: string; message?: string }): never {
+    if (error.code === '23505') {
+      throw new ConflictException('الحركة مكررة أو تم استخدام مفتاح العملية مسبقًا.');
+    }
+    if (error.code === '23514') {
+      throw new ConflictException(
+        'لا يمكن تنفيذ الحركة: راجع الرصيد المتاح وحالة المنتج وتتبع المخزون.',
+      );
+    }
+    if (
+      error.code === '23503' ||
+      error.code === '23502' ||
+      error.code === '22P02' ||
+      error.code === '22023'
+    ) {
+      throw new BadRequestException('بيانات حركة المخزون غير صحيحة أو تشير إلى سجل غير متاح.');
+    }
+    if (error.code === '42501') {
+      throw new ForbiddenException('ليس لديك صلاحية تنفيذ حركة مخزون على هذا الفرع.');
+    }
+    throw new InternalServerErrorException('تعذر إتمام عملية المخزون.');
+  }
+
+  async listBranches(tenantId: string, accessToken: string) {
+    const supabase = this.clients.create(accessToken);
+    const { data, error } = await supabase
+      .from('branches')
+      .select('id,code,name,is_active')
+      .eq('tenant_id', tenantId)
+      .eq('is_active', true)
+      .order('name', { ascending: true })
+      .limit(200);
+
+    if (error) this.throwDatabaseError(error);
+    return data ?? [];
+  }
+
+  private async assertBranchAccess(
+    supabase: ReturnType<SupabaseUserClientFactory['create']>,
+    tenantId: string,
+    branchId: string,
+  ): Promise<void> {
+    const { data, error } = await supabase
+      .from('branches')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('id', branchId)
+      .maybeSingle();
+    if (error) this.throwDatabaseError(error);
+    if (!data) throw new ForbiddenException('ليس لديك صلاحية الوصول إلى هذا الفرع.');
+  }
+
+  async listStock(tenantId: string, accessToken: string, filters: InventoryQueryDto) {
+    const supabase = this.clients.create(accessToken);
+    await this.assertBranchAccess(supabase, tenantId, filters.branchId);
+    const limit = filters.limit ?? 150;
+    let productQuery = supabase
+      .from('catalog_products')
+      .select(
+        'id,vertical,name,sku,barcode,unit_code,track_inventory,is_active,catalog_product_variants(id,name,sku,barcode,is_active)',
+      )
+      .eq('tenant_id', tenantId)
+      .eq('vertical', filters.vertical)
+      .eq('track_inventory', true)
+      .eq('is_active', true)
+      .order('name', { ascending: true })
+      .limit(limit);
+
+    if (filters.productId) productQuery = productQuery.eq('id', filters.productId);
+    if (filters.search) {
+      const safeSearch = filters.search.replace(/[\\%_]/g, '\\$&');
+      productQuery = productQuery.ilike('name', `%${safeSearch}%`);
+    }
+
+    const { data: products, error: productsError } = await productQuery;
+    if (productsError) this.throwDatabaseError(productsError);
+
+    const productRows = (products ?? []) as unknown as InventoryProductRow[];
+    const productIds = productRows.map((product: InventoryProductRow) => product.id);
+    if (productIds.length === 0)
+      return {
+        branchId: filters.branchId,
+        vertical: filters.vertical,
+        items: [],
+      };
+
+    const { data: balances, error: balancesError } = await supabase
+      .from('inventory_stock_balances')
+      .select('id,product_id,variant_id,quantity_on_hand,reorder_level,last_movement_at')
+      .eq('tenant_id', tenantId)
+      .eq('branch_id', filters.branchId)
+      .eq('vertical', filters.vertical)
+      .in('product_id', productIds);
+
+    if (balancesError) this.throwDatabaseError(balancesError);
+
+    const balanceRows = (balances ?? []) as unknown as InventoryBalanceRow[];
+    const balanceByScope = new Map<string, InventoryBalanceRow>();
+    for (const balance of balanceRows) {
+      balanceByScope.set(`${balance.product_id}:${balance.variant_id ?? 'product'}`, balance);
+    }
+
+    const items = productRows.flatMap((product: InventoryProductRow) => {
+      const activeVariants = (product.catalog_product_variants ?? []).filter(
+        (variant) => variant.is_active,
+      );
+      const scopes = [
+        {
+          productId: product.id,
+          variantId: null,
+          name: product.name,
+          sku: product.sku,
+          barcode: product.barcode,
+          unitCode: product.unit_code,
+        },
+        ...activeVariants.map((variant: InventoryVariantRow) => ({
+          productId: product.id,
+          variantId: variant.id as string | null,
+          name: `${product.name} — ${variant.name}`,
+          sku: variant.sku ?? product.sku,
+          barcode: variant.barcode ?? product.barcode,
+          unitCode: product.unit_code,
+        })),
+      ];
+
+      return scopes.map((scope) => {
+        const balance = balanceByScope.get(`${scope.productId}:${scope.variantId ?? 'product'}`);
+        const quantityOnHand = Number(balance?.quantity_on_hand ?? 0);
+        const reorderLevel = Number(balance?.reorder_level ?? 0);
+        return {
+          ...scope,
+          balanceId: balance?.id ?? null,
+          quantityOnHand,
+          reorderLevel,
+          lastMovementAt: balance?.last_movement_at ?? null,
+          lowStock: reorderLevel > 0 && quantityOnHand <= reorderLevel,
+        };
+      });
+    });
+
+    return {
+      branchId: filters.branchId,
+      vertical: filters.vertical,
+      items: filters.lowStockOnly
+        ? items.filter((item: (typeof items)[number]) => item.lowStock)
+        : items,
+    };
+  }
+
+  async listMovements(tenantId: string, accessToken: string, filters: InventoryQueryDto) {
+    const supabase = this.clients.create(accessToken);
+    await this.assertBranchAccess(supabase, tenantId, filters.branchId);
+    let query = supabase
+      .from('inventory_stock_movements')
+      .select(
+        'id,branch_id,vertical,product_id,variant_id,movement_type,quantity_delta,notes,created_by,created_at,product:catalog_products!inventory_stock_movements_product_scope_fk(name,sku),variant:catalog_product_variants!inventory_stock_movements_variant_product_scope_fk(name)',
+      )
+      .eq('tenant_id', tenantId)
+      .eq('branch_id', filters.branchId)
+      .eq('vertical', filters.vertical)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(Math.min(filters.limit ?? 50, 100));
+
+    if (filters.productId) query = query.eq('product_id', filters.productId);
+    const { data, error } = await query;
+    if (error) this.throwDatabaseError(error);
+    return data ?? [];
+  }
+
+  async updateReorderLevel(
+    tenantId: string,
+    balanceId: string,
+    accessToken: string,
+    dto: UpdateReorderLevelDto,
+  ) {
+    const supabase = this.clients.create(accessToken);
+    const { data, error } = await supabase
+      .from('inventory_stock_balances')
+      .update({ reorder_level: dto.reorderLevel })
+      .eq('tenant_id', tenantId)
+      .eq('id', balanceId)
+      .select('id,branch_id,product_id,variant_id,reorder_level,updated_at')
+      .maybeSingle();
+
+    if (error) this.throwDatabaseError(error);
+    if (!data) {
+      throw new BadRequestException(
+        'لم يتم العثور على رصيد المخزون أو ليس لديك صلاحية تعديل حد التنبيه.',
+      );
+    }
+    return data;
+  }
+
+  async createMovement(tenantId: string, accessToken: string, dto: CreateInventoryMovementDto) {
+    if (!UUID_PATTERN.test(dto.idempotencyKey)) {
+      throw new BadRequestException('مفتاح العملية غير صالح. أعد المحاولة.');
+    }
+    const change = toInventoryQuantityChange(dto);
+    const supabase = this.clients.create(accessToken);
+    const payload = {
+      tenant_id: tenantId,
+      branch_id: dto.branchId,
+      vertical: dto.vertical,
+      product_id: dto.productId,
+      variant_id: dto.variantId ?? null,
+      movement_type: change.movementType,
+      quantity_delta: change.quantityDelta,
+      idempotency_key: dto.idempotencyKey,
+      notes: dto.notes ?? null,
+    };
+
+    const { data, error } = await supabase
+      .from('inventory_stock_movements')
+      .insert(payload)
+      .select(
+        'id,branch_id,vertical,product_id,variant_id,movement_type,quantity_delta,notes,created_by,created_at',
+      )
+      .single();
+
+    if (!error) return { ...data, replayed: false };
+
+    if (error.code === '23505') {
+      const { data: existing, error: lookupError } = await supabase
+        .from('inventory_stock_movements')
+        .select(
+          'id,branch_id,vertical,product_id,variant_id,movement_type,quantity_delta,notes,created_by,created_at',
+        )
+        .eq('tenant_id', tenantId)
+        .eq('idempotency_key', dto.idempotencyKey)
+        .maybeSingle();
+
+      if (lookupError) this.throwDatabaseError(lookupError);
+      if (existing) {
+        const sameOperation =
+          existing.branch_id === payload.branch_id &&
+          existing.vertical === payload.vertical &&
+          existing.product_id === payload.product_id &&
+          existing.variant_id === payload.variant_id &&
+          existing.movement_type === payload.movement_type &&
+          Number(existing.quantity_delta) === payload.quantity_delta &&
+          existing.notes === payload.notes;
+        if (!sameOperation) {
+          throw new ConflictException('مفتاح العملية سبق استخدامه لعملية مختلفة.');
+        }
+        return { ...existing, replayed: true };
+      }
+    }
+
+    this.throwDatabaseError(error);
+  }
+}

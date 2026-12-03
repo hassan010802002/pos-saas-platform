@@ -1,1 +1,10 @@
-{"name":"@pos/shared-types","version":"0.1.0","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"@pos/contracts":"workspace:*"}}
+{
+  "name": "@pos/shared-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@pos/contracts": "workspace:*"
+  }
+}

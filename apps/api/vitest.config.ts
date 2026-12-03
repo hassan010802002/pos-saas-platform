@@ -1,4 +1,3 @@
-
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -7,12 +6,7 @@ export default defineConfig({
 
     globals: true,
 
-    include: [
-      'src/**/*.spec.ts',
-      'src/**/*.test.ts',
-      'test/**/*.spec.ts',
-      'test/**/*.test.ts',
-    ],
+    include: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'test/**/*.spec.ts', 'test/**/*.test.ts'],
 
     clearMocks: true,
     restoreMocks: true,

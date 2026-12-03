@@ -13,12 +13,12 @@ import {
 const SUPPORTED_VERTICALS: Array<'restaurant' | 'retail'> = ['restaurant', 'retail'];
 
 export class CreateTenantDto {
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @Length(2, 160)
   name!: string;
 
-  @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   @IsString()
   @Length(1, 63)
   @Matches(/^[a-z0-9]+(-[a-z0-9]+)*$/)
@@ -31,12 +31,12 @@ export class CreateTenantDto {
   @IsIn(SUPPORTED_VERTICALS, { each: true })
   enabledVerticals!: Array<(typeof SUPPORTED_VERTICALS)[number]>;
 
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @Length(2, 160)
   branchName!: string;
 
-  @Transform(({ value }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
   @IsString()
   @Length(1, 32)
   @Matches(/^[A-Z0-9][A-Z0-9_-]{0,31}$/)

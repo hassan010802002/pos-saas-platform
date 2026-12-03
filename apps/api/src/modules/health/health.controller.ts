@@ -6,6 +6,10 @@ import { Public } from '../../auth/public.decorator';
 export class HealthController {
   @Get()
   check() {
-    return { status: 'ok', service: 'pos-api', timestamp: new Date().toISOString() };
+    return {
+      status: 'ok',
+      service: 'pos-api',
+      timestamp: new Date().toISOString(),
+    };
   }
 }

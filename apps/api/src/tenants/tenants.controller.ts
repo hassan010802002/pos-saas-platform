@@ -13,19 +13,15 @@ export class TenantsController {
   constructor(private readonly tenants: TenantsService) {}
 
   @Get()
-  listMine(
-    @CurrentUser() user: AuthenticatedUser,
-    @Req() request: AuthenticatedRequest,
-  ) {
+  listMine(@CurrentUser() user: AuthenticatedUser, @Req() request: AuthenticatedRequest) {
     return this.tenants.listForUser(user.id, request.accessToken!);
   }
 
   @Post()
-  @ApiCreatedResponse({ description: 'Tenant, owner membership, and first branch created atomically.' })
-  create(
-    @Body() dto: CreateTenantDto,
-    @Req() request: AuthenticatedRequest,
-  ) {
+  @ApiCreatedResponse({
+    description: 'Tenant, owner membership, and first branch created atomically.',
+  })
+  create(@Body() dto: CreateTenantDto, @Req() request: AuthenticatedRequest) {
     return this.tenants.createForUser(dto, request.accessToken!);
   }
 }

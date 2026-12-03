@@ -16,9 +16,11 @@ Greenfield multi-tenant SaaS POS for restaurant and retail operations.
 - Phase 1: monorepo and engineering foundation.
 - Phase 2: Supabase Auth verification, tenant membership model, branch scope, onboarding, and database-enforced RLS. The migrations are applied to the dedicated Cloud project.
 - Phase 3: shared catalog foundation (categories, products, variants, restaurant modifiers, pricing and branch availability), tenant-scoped RLS, authenticated API, and the first catalog Web workspace. See `docs/PHASE-3-CATALOG.md`.
-- Phase 4 onward: inventory ledger and operations, POS sales and cash sessions, payment orchestration, offline sync, worker processors, reporting, and production hardening remain future implementation work.
+- Phase 4A: inventory ledger and branch balances are implemented as a feature patch, but remain pending local tests, CI, migration deployment, and authenticated RLS verification. See `docs/PHASE-4-INVENTORY.md` and `docs/PHASE-4-VERIFICATION-RESULTS.md`.
+- Phase 4B: atomic branch transfers, cycle-count sessions, approval flows, and larger-catalog pagination remain future work.
+- Phases 5–10: pricing completion, orders/POS and cash sessions, payment orchestration, offline sync, worker processors/printing, reporting, and production hardening remain future implementation work.
 
-The dashboard is still an engineering-stage application. It is not yet a production POS terminal. Phase 3's API and UI are a first catalog increment; pricing/modifier management screens and broader operational flows remain to be built in subsequent increments.
+The dashboard is still an engineering-stage application. It is not yet a production POS terminal. Phase 3 remains the catalog foundation; Phase 4A adds the first inventory operation increment but does not connect inventory to POS sales or purchasing.
 
 ## Dedicated Supabase Cloud project
 
@@ -35,11 +37,15 @@ Phase 2 migrations already applied:
 - `20261202145000_phase_2_tenant_auth_foundation`
 - `20261202145406_restrict_branch_visibility_to_active_branches`
 
-Phase 3 migration included in this release patch:
+Phase 3 migration applied:
 
 - `20261202170000_phase_3_catalog_foundation`
 
-Before applying future migrations, confirm the linked project ref is `wfgytxqaddbgfulqyacd` and check the remote migration history to avoid applying a migration twice.
+Phase 4A migration template (not yet applied):
+
+- `supabase/migration-templates/phase_4_inventory_ledger.sql`
+
+The Phase 4A SQL is intentionally outside `supabase/migrations` until it has passed local checks. Create a timestamped migration with `supabase migration new phase_4_inventory_ledger`, copy the reviewed template into it, verify that it is the only pending migration, and only then consider applying it to Cloud. Before applying future migrations, confirm the linked project ref is `wfgytxqaddbgfulqyacd` and check the remote migration history to avoid applying a migration twice.
 
 ## Local setup
 
@@ -68,7 +74,7 @@ pnpm -r build
 pnpm audit
 ```
 
-CI runs typecheck, workspace tests, build, and audit with a frozen lockfile install. The CI checkout step checks out the triggering Git ref and verifies it resolves to `GITHUB_SHA` before installing dependencies. The patch also updates the workflow actions to current compatible major releases for the December 2026 delivery window.
+CI runs typecheck, workspace tests, build, and audit with a frozen lockfile install. Phase 4 feature branches use the `phase-4/**` branch pattern and pull requests target `main`.
 
 ## Phase 2 API
 
@@ -83,14 +89,19 @@ The user ID is not accepted from the browser. The database derives the owner fro
 
 The catalog endpoints are documented in `docs/PHASE-3-CATALOG.md`. All routes are scoped to `/api/v1/tenants/:tenantId/catalog` and use the caller's access token. Tenant and branch isolation is enforced in PostgreSQL, not trusted from client-supplied IDs.
 
+## Phase 4A API
+
+The inventory endpoints and access model are documented in `docs/PHASE-4-INVENTORY.md`. The API supports RLS-filtered branch discovery, stock balances, movement history, idempotent movement posting, and reorder-level updates. It does not yet support transfers, cycle-count sessions, purchases, sales deductions, or offline stock operations.
+
 ## Security invariants
 
 - Hosted API access tokens are verified using the project's JWKS endpoint; issuer, audience, signature, expiry, role, and subject are checked.
 - Legacy HS256 is permitted only for explicitly configured local/test Supabase loopback environments. Never set `SUPABASE_JWT_SECRET` for the hosted project or in staging/production.
 - The user identity comes from the signed JWT `sub`; user-editable metadata is not used for authorization.
 - Normal tenant API operations forward the caller's access token and use the publishable key. They do not use a service-role/secret key.
-- All public tenant and catalog tables have RLS enabled. Authenticated API clients receive only explicit grants, with row/operation access controlled by RLS.
+- All public tenant, catalog, and inventory tables have RLS enabled. Authenticated API clients receive only explicit grants, with row/operation access controlled by RLS.
 - Private RLS helpers live in the unexposed `private` schema, use a fixed empty `search_path`, and derive authorization from `auth.uid()`.
-- Branch-specific prices and availability require access to an active branch.
+- Branch-specific prices, availability, and inventory balances require access to an active branch.
+- Inventory movement rows are append-only; on-hand balances are updated by the database ledger trigger, not directly by API clients.
 
-See `docs/PHASE-2-VERIFICATION-RESULTS.md`, `docs/PHASE-2-SECURITY-VERIFICATION.md`, and `docs/PHASE-3-CATALOG.md` for verified behavior and remaining release gates.
+See `docs/PHASE-2-VERIFICATION-RESULTS.md`, `docs/PHASE-2-SECURITY-VERIFICATION.md`, `docs/PHASE-3-CATALOG.md`, and `docs/PHASE-4-VERIFICATION-RESULTS.md` for verified behavior and remaining release gates.

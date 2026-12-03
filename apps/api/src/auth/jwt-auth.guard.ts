@@ -1,9 +1,4 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_ROUTE } from './auth.constants';
 import type { AuthenticatedRequest } from './authenticated-request';
@@ -26,9 +21,8 @@ export class JwtAuthGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const authorization = request.headers.authorization;
-    const match = typeof authorization === 'string'
-      ? /^Bearer\s+([^\s]+)$/i.exec(authorization.trim())
-      : null;
+    const match =
+      typeof authorization === 'string' ? /^Bearer\s+([^\s]+)$/i.exec(authorization.trim()) : null;
 
     if (!match?.[1]) {
       throw new UnauthorizedException('Bearer access token is required');

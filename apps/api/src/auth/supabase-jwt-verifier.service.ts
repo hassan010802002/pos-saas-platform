@@ -19,11 +19,11 @@ export class SupabaseJwtVerifier {
     const nodeEnv = config.get<string>('NODE_ENV') ?? process.env.NODE_ENV;
     const isLoopbackSupabase = ['localhost', '127.0.0.1', '::1'].includes(supabaseUrl.hostname);
     this.allowLocalHs256 =
-      (appEnv === 'local' || appEnv === 'test') &&
-      nodeEnv !== 'production' &&
-      isLoopbackSupabase;
+      (appEnv === 'local' || appEnv === 'test') && nodeEnv !== 'production' && isLoopbackSupabase;
     if (localJwtSecret && !this.allowLocalHs256) {
-      throw new Error('SUPABASE_JWT_SECRET is permitted only for loopback local/test Supabase URLs; use asymmetric signing keys for hosted environments.');
+      throw new Error(
+        'SUPABASE_JWT_SECRET is permitted only for loopback local/test Supabase URLs; use asymmetric signing keys for hosted environments.',
+      );
     }
     if (localJwtSecret && localJwtSecret.length < 32) {
       throw new Error('SUPABASE_JWT_SECRET must contain at least 32 characters.');
@@ -41,17 +41,18 @@ export class SupabaseJwtVerifier {
   async verify(accessToken: string): Promise<AuthenticatedUser> {
     try {
       const header = decodeProtectedHeader(accessToken);
-      const verification = header.alg === 'HS256'
-        ? await jwtVerify(accessToken, this.getLocalHs256Key(), {
-            issuer: this.issuer,
-            audience: 'authenticated',
-            algorithms: ['HS256'],
-          })
-        : await jwtVerify(accessToken, this.jwks, {
-            issuer: this.issuer,
-            audience: 'authenticated',
-            algorithms: ['ES256', 'RS256'],
-          });
+      const verification =
+        header.alg === 'HS256'
+          ? await jwtVerify(accessToken, this.getLocalHs256Key(), {
+              issuer: this.issuer,
+              audience: 'authenticated',
+              algorithms: ['HS256'],
+            })
+          : await jwtVerify(accessToken, this.jwks, {
+              issuer: this.issuer,
+              audience: 'authenticated',
+              algorithms: ['ES256', 'RS256'],
+            });
       const { payload } = verification;
 
       if (
@@ -76,7 +77,9 @@ export class SupabaseJwtVerifier {
 
   private getLocalHs256Key(): Uint8Array {
     if (!this.allowLocalHs256 || !this.localJwtSecret) {
-      throw new UnauthorizedException('Legacy HS256 access tokens are disabled outside explicitly configured local development.');
+      throw new UnauthorizedException(
+        'Legacy HS256 access tokens are disabled outside explicitly configured local development.',
+      );
     }
     return this.localJwtSecret;
   }

@@ -61,28 +61,49 @@ describe('TenantWorkspaceGate', () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse([]));
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<TenantWorkspaceGate><p>Workspace loaded</p></TenantWorkspaceGate>);
+    render(
+      <TenantWorkspaceGate>
+        <p>Workspace loaded</p>
+      </TenantWorkspaceGate>,
+    );
 
-    expect(await screen.findByRole('heading', { name: 'أنشئ مساحة عمل شركتك' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'أنشئ مساحة عمل شركتك' }),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       'http://localhost:3000/api/v1/tenants',
-      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer signed-test-access-token' }) }),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: 'Bearer signed-test-access-token',
+        }),
+      }),
     );
     expect(screen.queryByText('Workspace loaded')).not.toBeInTheDocument();
   });
 
   it('creates the tenant through the API and unlocks the workspace only after it is listed', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi
+      .fn()
       .mockResolvedValueOnce(jsonResponse([]))
-      .mockResolvedValueOnce(jsonResponse({ tenantId: 'tenant-1', defaultBranchId: 'branch-1' }, true, 201))
+      .mockResolvedValueOnce(
+        jsonResponse({ tenantId: 'tenant-1', defaultBranchId: 'branch-1' }, true, 201),
+      )
       .mockResolvedValueOnce(jsonResponse([membership]));
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<TenantWorkspaceGate><p>Workspace loaded</p></TenantWorkspaceGate>);
+    render(
+      <TenantWorkspaceGate>
+        <p>Workspace loaded</p>
+      </TenantWorkspaceGate>,
+    );
 
     await screen.findByRole('heading', { name: 'أنشئ مساحة عمل شركتك' });
-    fireEvent.change(screen.getByLabelText('اسم الشركة'), { target: { value: 'Example Group' } });
-    fireEvent.change(screen.getByLabelText('المعرّف المختصر (بالإنجليزية)'), { target: { value: 'example-group' } });
+    fireEvent.change(screen.getByLabelText('اسم الشركة'), {
+      target: { value: 'Example Group' },
+    });
+    fireEvent.change(screen.getByLabelText('المعرّف المختصر (بالإنجليزية)'), {
+      target: { value: 'example-group' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'إنشاء مساحة العمل' }));
 
     expect(await screen.findByText('Workspace loaded')).toBeInTheDocument();

@@ -7,7 +7,7 @@ export class ListCatalogDto {
   vertical!: CatalogVertical;
 
   @IsOptional()
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @Length(1, 100)
   search?: string;

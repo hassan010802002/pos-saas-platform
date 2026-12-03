@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import { CatalogService } from './catalog.service';
@@ -25,7 +35,9 @@ export class CatalogController {
   }
 
   @Post('categories')
-  @ApiCreatedResponse({ description: 'Creates a tenant-scoped catalog category.' })
+  @ApiCreatedResponse({
+    description: 'Creates a tenant-scoped catalog category.',
+  })
   createCategory(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Body() dto: CreateCategoryDto,
@@ -54,7 +66,9 @@ export class CatalogController {
   }
 
   @Post('products')
-  @ApiCreatedResponse({ description: 'Creates a tenant-scoped catalog product.' })
+  @ApiCreatedResponse({
+    description: 'Creates a tenant-scoped catalog product.',
+  })
   createProduct(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Body() dto: CreateProductDto,
@@ -74,7 +88,9 @@ export class CatalogController {
   }
 
   @Post('products/:productId/variants')
-  @ApiCreatedResponse({ description: 'Creates a product variant under the same tenant.' })
+  @ApiCreatedResponse({
+    description: 'Creates a product variant under the same tenant.',
+  })
   createVariant(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Param('productId', new ParseUUIDPipe()) productId: string,

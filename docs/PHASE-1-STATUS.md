@@ -1,6 +1,7 @@
 # Phase 1 status
 
 ## Scaffolded
+
 - pnpm workspace and Turborepo configuration
 - React + Vite + TypeScript web app with responsive Arabic RTL dashboard shell
 - NestJS API bootstrap, env validation, API v1 health endpoint, Swagger dev docs, Helmet baseline
@@ -11,6 +12,7 @@
 - GitHub Actions CI skeleton
 
 ## Pending verification
+
 - Lockfile and dependency installation
 - Web/API/worker builds and tests
 - Local Supabase CLI and Docker runtime
@@ -19,6 +21,7 @@
 - Actual Supabase project integration and schema deployment
 
 ## Not performed
+
 - No schema changes or migrations were applied to the existing Supabase project.
 - No Supabase project was created.
 - No production secrets or payment-provider credentials were configured.

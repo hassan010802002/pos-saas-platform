@@ -21,7 +21,9 @@ describe('TenantsService', () => {
     const select = vi.fn().mockReturnValue({ eq: userFilter });
     const from = vi.fn().mockReturnValue({ select });
     const client = { from };
-    const clients = { create: vi.fn().mockReturnValue(client) } as unknown as SupabaseUserClientFactory;
+    const clients = {
+      create: vi.fn().mockReturnValue(client),
+    } as unknown as SupabaseUserClientFactory;
     const service = new TenantsService(clients);
 
     await expect(service.listForUser('user-1', 'signed.jwt')).resolves.toEqual(membershipRows);
@@ -36,7 +38,9 @@ describe('TenantsService', () => {
       data: [{ tenant_id: 'tenant-1', branch_id: 'branch-1' }],
       error: null,
     });
-    const clients = { create: vi.fn().mockReturnValue({ rpc }) } as unknown as SupabaseUserClientFactory;
+    const clients = {
+      create: vi.fn().mockReturnValue({ rpc }),
+    } as unknown as SupabaseUserClientFactory;
     const service = new TenantsService(clients);
 
     await expect(service.createForUser(createDto, 'signed.jwt')).resolves.toEqual({
@@ -58,9 +62,13 @@ describe('TenantsService', () => {
       data: null,
       error: { code: '23505', message: 'duplicate key value' },
     });
-    const clients = { create: vi.fn().mockReturnValue({ rpc }) } as unknown as SupabaseUserClientFactory;
+    const clients = {
+      create: vi.fn().mockReturnValue({ rpc }),
+    } as unknown as SupabaseUserClientFactory;
     const service = new TenantsService(clients);
 
-    await expect(service.createForUser(createDto, 'signed.jwt')).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.createForUser(createDto, 'signed.jwt')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
   });
 });

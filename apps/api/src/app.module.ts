@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { TenantsModule } from './tenants/tenants.module';
 import { CatalogModule } from './catalog/catalog.module';
+import { InventoryModule } from './inventory/inventory.module';
 import { HealthModule } from './modules/health/health.module';
 import { createObserveModule } from '@nestjs/observe';
 
@@ -18,11 +19,14 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       cache: true,
       envFilePath: ['../../.env', '.env'],
       validationSchema: environmentSchema,
-      validationOptions: { libraryOptions: { allowUnknown: true, abortEarly: false } },
+      validationOptions: {
+        libraryOptions: { allowUnknown: true, abortEarly: false },
+      },
     }),
     AuthModule,
     TenantsModule,
     CatalogModule,
+    InventoryModule,
     HealthModule,
     ObserveModule.forRoot({
       appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
