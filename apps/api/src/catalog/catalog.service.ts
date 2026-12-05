@@ -138,7 +138,6 @@ export class CatalogService {
   ) {
     const supabase = this.clients.create(accessToken);
 
-
     const patch: Record<string, unknown> = {};
     if (dto.name !== undefined) patch.name = dto.name;
     if (dto.slug !== undefined) patch.slug = dto.slug;

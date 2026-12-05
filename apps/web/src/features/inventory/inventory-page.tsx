@@ -1,7 +1,7 @@
 import { createIdempotencyKey } from '../../lib/idempotency-key';
 import { InventoryOperations } from './inventory-operations';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -24,6 +24,12 @@ import './inventory.css';
 
 type Vertical = 'restaurant' | 'retail';
 type MovementInputType = 'opening_balance' | 'receipt' | 'return' | 'waste';
+interface MovementPage {
+  items: InventoryMovement[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  pageSize: number;
+}
 
 interface InventoryBranch {
   id: string;
@@ -100,14 +106,19 @@ function hasAtMostThreeDecimalPlaces(value: number): boolean {
 }
 
 function formatQuantity(value: number, locale: 'ar' | 'en' = 'ar'): string {
-  return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 3 }).format(value);
+  return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', {
+    maximumFractionDigits: 3,
+  }).format(value);
 }
 
 function formatDate(value: string | null, locale: 'ar' | 'en' = 'ar'): string {
   if (!value) return locale === 'ar' ? 'لا توجد حركة بعد' : 'No movement yet';
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '—';
-  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
 }
 
 function unitLabel(code: string): string {
@@ -157,7 +168,9 @@ export function InventoryPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [selectedScope, setSelectedScope] = useState('');
-  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'stock' | 'movement' | 'adjustments' | 'operations'>('stock');
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<
+    'stock' | 'history' | 'movement' | 'adjustments' | 'operations'
+  >('stock');
   const [movementType, setMovementType] = useState<MovementInputType>('receipt');
   const [quantity, setQuantity] = useState('1');
   const [notes, setNotes] = useState('');
@@ -230,17 +243,18 @@ export function InventoryPage() {
     },
   });
 
-  const movementsQuery = useQuery({
+  const movementsQuery = useInfiniteQuery({
     queryKey: movementsKey,
-    enabled: Boolean(accessToken && branchId),
-    queryFn: () => {
+    enabled: Boolean(accessToken && branchId && activeWorkspaceTab === 'history'),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ branchId, vertical, limit: '30' });
-      return apiRequest<InventoryMovement[]>(
-        `${basePath}/movements?${params.toString()}`,
-        accessToken!,
-      );
+      if (pageParam) params.set('cursor', pageParam);
+      return apiRequest<MovementPage>(`${basePath}/movements?${params.toString()}`, accessToken!);
     },
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
+  const movementRows = movementsQuery.data?.pages.flatMap((page) => page.items) ?? [];
 
   const allStockItems = stockQuery.data?.items ?? [];
   const stockItems = lowStockOnly ? allStockItems.filter((item) => item.lowStock) : allStockItems;
@@ -362,9 +376,13 @@ export function InventoryPage() {
     <section className="inventory-page" dir={direction}>
       <header className="inventory-heading">
         <div>
-          <span className="inventory-eyebrow">{t('مساحة العمل / المخزون')}</span>
-          <h1>{t('إدارة المخزون')}</h1>
-          <p>{t('تابع أرصدة كل فرع، وسجّل التوريدات والمرتجعات والهالك، واطلب اعتماد تسويات المخزون.')}</p>
+          <span className="inventory-eyebrow">{t('مساحة العمل / المخزن')}</span>
+          <h1>{t('إدارة المخزن')}</h1>
+          <p>
+            {t(
+              'تابع أرصدة كل فرع، وسجّل التوريدات والمرتجعات والهالك، واطلب اعتماد تسويات المخزون.',
+            )}
+          </p>
         </div>
         <div className="inventory-filters">
           <label>
@@ -400,7 +418,9 @@ export function InventoryPage() {
 
       {!canManage && (
         <p className="inventory-readonly">
-          {t('يمكنك استعراض الأرصدة والحركات. تسجيل الحركات وتعديل حدود التنبيه متاحان للمالك والمدير ومسؤول المخزون.')}
+          {t(
+            'يمكنك استعراض الأرصدة والحركات. تسجيل الحركات وتعديل حدود التنبيه متاحان للمالك والمدير ومسؤول المخزون.',
+          )}
         </p>
       )}
       {branchesQuery.isError && (
@@ -438,22 +458,50 @@ export function InventoryPage() {
         </article>
       </div>
 
-            <nav className="inventory-workspace-tabs" role="tablist" aria-label={t('أقسام إدارة المخزون')}>
-        <button type="button" role="tab" aria-selected={activeWorkspaceTab === 'stock'} onClick={() => setActiveWorkspaceTab('stock')}>
-          <Boxes size={16} /> {t('الأرصدة والحركات')}
+      <nav className="inventory-workspace-tabs" role="tablist" aria-label={t('أقسام إدارة المخزن')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeWorkspaceTab === 'stock'}
+          onClick={() => setActiveWorkspaceTab('stock')}
+        >
+          <Boxes size={16} /> {t('أرصدة المنتجات')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeWorkspaceTab === 'history'}
+          onClick={() => setActiveWorkspaceTab('history')}
+        >
+          <History size={16} /> {t('حركات المخزن')}
         </button>
         {canManage && (
-          <button type="button" role="tab" aria-selected={activeWorkspaceTab === 'movement'} onClick={() => setActiveWorkspaceTab('movement')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeWorkspaceTab === 'movement'}
+            onClick={() => setActiveWorkspaceTab('movement')}
+          >
             <PlusCircle size={16} /> {t('تسجيل حركة')}
           </button>
         )}
         {accessToken && canManage && (
-          <button type="button" role="tab" aria-selected={activeWorkspaceTab === 'adjustments'} onClick={() => setActiveWorkspaceTab('adjustments')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeWorkspaceTab === 'adjustments'}
+            onClick={() => setActiveWorkspaceTab('adjustments')}
+          >
             <ClipboardCheck size={16} /> {t('التسوية')}
           </button>
         )}
         {accessToken && (
-          <button type="button" role="tab" aria-selected={activeWorkspaceTab === 'operations'} onClick={() => setActiveWorkspaceTab('operations')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeWorkspaceTab === 'operations'}
+            onClick={() => setActiveWorkspaceTab('operations')}
+          >
             <ArrowLeftRight size={16} /> {t('التحويلات والجرد والمراجعة')}
           </button>
         )}
@@ -461,7 +509,7 @@ export function InventoryPage() {
 
       {activeWorkspaceTab === 'stock' && (
         <div className="inventory-dashboard-layout">
-<article className="inventory-panel">
+          <article className="inventory-panel">
             <div className="inventory-panel-header">
               <div className="inventory-panel-icon">
                 <Package size={20} />
@@ -503,7 +551,9 @@ export function InventoryPage() {
               </label>
             </div>
 
-            {stockQuery.isPending && <p className="inventory-empty">{t('جارٍ تحميل الأرصدة...')}</p>}
+            {stockQuery.isPending && (
+              <p className="inventory-empty">{t('جارٍ تحميل الأرصدة...')}</p>
+            )}
             {stockQuery.isError && (
               <p className="inventory-error" role="alert">
                 {t(stockQuery.error.message)}
@@ -514,7 +564,9 @@ export function InventoryPage() {
                 <Boxes size={27} />
                 <strong>{t('لا توجد أصناف مخزنية للعرض')}</strong>
                 <span>
-                  {t('تأكد من تفعيل تتبع المخزون للمنتج في الكتالوج، أو سجّل رصيدًا افتتاحيًا أو أول استلام.')}
+                  {t(
+                    'تأكد من تفعيل تتبع المخزون للمنتج في الكتالوج، أو سجّل رصيدًا افتتاحيًا أو أول استلام.',
+                  )}
                 </span>
               </div>
             )}
@@ -534,7 +586,9 @@ export function InventoryPage() {
                         {item.sku ? `${t('كود:')} ${item.sku}` : t('بدون كود')}
                         {item.barcode ? ` · ${item.barcode}` : ''}
                       </small>
-                      <small>{t('آخر حركة:')} {formatDate(item.lastMovementAt, locale)}</small>
+                      <small>
+                        {t('آخر حركة:')} {formatDate(item.lastMovementAt, locale)}
+                      </small>
                     </div>
                     <div className="inventory-quantity">
                       <strong>{formatQuantity(item.quantityOnHand, locale)}</strong>
@@ -590,32 +644,47 @@ export function InventoryPage() {
               </div>
             )}
           </article>
-<article className="inventory-panel">
-            <div className="inventory-panel-header">
-              <div className="inventory-panel-icon">
-                <History size={20} />
-              </div>
-              <div>
-                <h2>{t('سجل حركات المخزون')}</h2>
-                <p>{t('آخر 30 حركة مسجلة لهذا الفرع')}</p>
-              </div>
+        </div>
+      )}
+
+      {activeWorkspaceTab === 'history' && (
+        <article className="inventory-panel inventory-history-panel">
+          <div className="inventory-panel-header">
+            <div className="inventory-panel-icon">
+              <History size={20} />
             </div>
-            {movementsQuery.isPending && (
-              <p className="inventory-empty">{t('جارٍ تحميل سجل الحركات...')}</p>
-            )}
-            {movementsQuery.isError && (
-              <p className="inventory-error" role="alert">
-                {t(movementsQuery.error.message)}
-              </p>
-            )}
-            {!movementsQuery.isPending &&
-              !movementsQuery.isError &&
-              movementsQuery.data?.length === 0 && (
-                <p className="inventory-empty">{t('لا توجد حركات مسجلة لهذا الفرع بعد.')}</p>
-              )}
-            {!!movementsQuery.data?.length && (
-              <div className="inventory-movement-list">
-                {movementsQuery.data.map((movement) => {
+            <div>
+              <h2>{t('حركات المخزن')}</h2>
+              <p>{t('سجل الحركات مرتبًا من الأحدث إلى الأقدم مع تحميل تدريجي')}</p>
+            </div>
+            <button
+              className="inventory-icon-button"
+              type="button"
+              aria-label={t('تحديث سجل الحركات')}
+              onClick={() => void movementsQuery.refetch()}
+              disabled={movementsQuery.isFetching}
+            >
+              <RefreshCw
+                size={16}
+                className={movementsQuery.isFetching ? 'inventory-spinning' : ''}
+              />
+            </button>
+          </div>
+          {movementsQuery.isPending && (
+            <p className="inventory-empty">{t('جارٍ تحميل سجل الحركات...')}</p>
+          )}
+          {movementsQuery.isError && (
+            <p className="inventory-error" role="alert">
+              {t(movementsQuery.error.message)}
+            </p>
+          )}
+          {!movementsQuery.isPending && !movementsQuery.isError && movementRows.length === 0 && (
+            <p className="inventory-empty">{t('لا توجد حركات مسجلة لهذا الفرع بعد.')}</p>
+          )}
+          {!!movementRows.length && (
+            <>
+              <div className="inventory-movement-list inventory-movement-history-list">
+                {movementRows.map((movement) => {
                   const delta = Number(movement.quantity_delta);
                   return (
                     <div className="inventory-movement-row" key={movement.id}>
@@ -651,146 +720,171 @@ export function InventoryPage() {
                   );
                 })}
               </div>
-            )}
-          </article>
-        </div>
+              <div className="inventory-history-footer">
+                <span>
+                  {t('عدد الحركات المحملة')}: {formatQuantity(movementRows.length, locale)}
+                </span>
+                <button
+                  className="inventory-secondary-button"
+                  type="button"
+                  onClick={() => void movementsQuery.fetchNextPage()}
+                  disabled={!movementsQuery.hasNextPage || movementsQuery.isFetchingNextPage}
+                >
+                  {movementsQuery.isFetchingNextPage
+                    ? t('جارٍ التحميل...')
+                    : movementsQuery.hasNextPage
+                      ? t('تحميل المزيد')
+                      : t('تم عرض كل الحركات')}
+                </button>
+              </div>
+            </>
+          )}
+        </article>
       )}
 
       {activeWorkspaceTab === 'movement' && canManage && (
         <div className="inventory-form-view">
-
-            <article className="inventory-panel">
-              <div className="inventory-panel-header">
-                <div className="inventory-panel-icon">
-                  <Settings2 size={20} />
-                </div>
-                <div>
-                  <h2>{t('تسجيل حركة جديدة')}</h2>
-                  <p>{t('يتم تحديث الرصيد تلقائيًا مع حفظ الحركة')}</p>
-                </div>
+          <article className="inventory-panel">
+            <div className="inventory-panel-header">
+              <div className="inventory-panel-icon">
+                <Settings2 size={20} />
               </div>
-              <form className="inventory-form" onSubmit={submitMovement}>
-                <label htmlFor="inventory-item">{t('المنتج')}</label>
-                <select
-                  id="inventory-item"
-                  required
-                  value={selectedScope}
-                  onChange={(event) => setSelectedScope(event.target.value)}
-                  disabled={allStockItems.length === 0}
-                >
-                  <option value="">
-                    {allStockItems.length ? t('اختر المنتج') : t('لا توجد منتجات قابلة للتتبع')}
+              <div>
+                <h2>{t('تسجيل حركة جديدة')}</h2>
+                <p>{t('يتم تحديث الرصيد تلقائيًا مع حفظ الحركة')}</p>
+              </div>
+            </div>
+            <form className="inventory-form" onSubmit={submitMovement}>
+              <label htmlFor="inventory-item">{t('المنتج')}</label>
+              <select
+                id="inventory-item"
+                required
+                value={selectedScope}
+                onChange={(event) => setSelectedScope(event.target.value)}
+                disabled={allStockItems.length === 0}
+              >
+                <option value="">
+                  {allStockItems.length ? t('اختر المنتج') : t('لا توجد منتجات قابلة للتتبع')}
+                </option>
+                {allStockItems.map((item) => (
+                  <option
+                    key={`${item.productId}:${item.variantId ?? ''}`}
+                    value={`${item.productId}:${item.variantId ?? ''}`}
+                  >
+                    {item.name} · {t('الرصيد')} {formatQuantity(item.quantityOnHand, locale)}{' '}
+                    {t(unitLabel(item.unitCode))}
                   </option>
-                  {allStockItems.map((item) => (
-                    <option
-                      key={`${item.productId}:${item.variantId ?? ''}`}
-                      value={`${item.productId}:${item.variantId ?? ''}`}
-                    >
-                      {item.name} · {t('الرصيد')} {formatQuantity(item.quantityOnHand, locale)}{' '}
-                      {t(unitLabel(item.unitCode))}
-                    </option>
-                  ))}
-                </select>
+                ))}
+              </select>
 
-                <label htmlFor="inventory-movement-type">{t('نوع الحركة')}</label>
-                <select
-                  id="inventory-movement-type"
-                  value={movementType}
-                  onChange={(event) => setMovementType(event.target.value as MovementInputType)}
-                >
-                  <option value="receipt">{t('استلام توريد')}</option>
-                  <option value="return">{t('مرتجع إلى المخزون')}</option>
-                  <option value="opening_balance">{t('رصيد افتتاحي')}</option>
-                  <option value="waste">{t('هالك أو تالف')}</option>
-                </select>
+              <label htmlFor="inventory-movement-type">{t('نوع الحركة')}</label>
+              <select
+                id="inventory-movement-type"
+                value={movementType}
+                onChange={(event) => setMovementType(event.target.value as MovementInputType)}
+              >
+                <option value="receipt">{t('استلام توريد')}</option>
+                <option value="return">{t('مرتجع إلى المخزون')}</option>
+                <option value="opening_balance">{t('رصيد افتتاحي')}</option>
+                <option value="waste">{t('هالك أو تالف')}</option>
+              </select>
 
-                <label htmlFor="inventory-quantity">{t('الكمية')}</label>
-                <input
-                  id="inventory-quantity"
-                  type="number"
-                  required
-                  min="0.001"
-                  max="1000000000"
-                  step="0.001"
-                  value={quantity}
-                  onChange={(event) => setQuantity(event.target.value)}
-                  dir="ltr"
-                />
-                <small className="inventory-field-hint">
-                  {t('استخدم حتى 3 خانات عشرية حسب وحدة قياس المنتج.')}
-                </small>
+              <label htmlFor="inventory-quantity">{t('الكمية')}</label>
+              <input
+                id="inventory-quantity"
+                type="number"
+                required
+                min="0.001"
+                max="1000000000"
+                step="0.001"
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+                dir="ltr"
+              />
+              <small className="inventory-field-hint">
+                {t('استخدم حتى 3 خانات عشرية حسب وحدة قياس المنتج.')}
+              </small>
 
-                <label htmlFor="inventory-notes">
-                  ملاحظات <span>{t('اختياري')}</span>
-                </label>
-                <textarea
-                  id="inventory-notes"
-                  rows={3}
-                  maxLength={500}
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  placeholder={t('رقم فاتورة أو سبب التسوية...')}
-                />
+              <label htmlFor="inventory-notes">
+                ملاحظات <span>{t('اختياري')}</span>
+              </label>
+              <textarea
+                id="inventory-notes"
+                rows={3}
+                maxLength={500}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder={t('رقم فاتورة أو سبب التسوية...')}
+              />
 
-                {createMovement.isError && (
-                  <p className="inventory-error" role="alert">
-                    {t(createMovement.error.message)}
-                  </p>
-                )}
-                {updateReorder.isError && (
-                  <p className="inventory-error" role="alert">
-                    {t(updateReorder.error.message)}
-                  </p>
-                )}
-                <button
-                  className="inventory-primary-button"
-                  type="submit"
-                  disabled={createMovement.isPending || !branchId || !selectedItem}
-                >
-                  {createMovement.isPending ? t('جارٍ تسجيل الحركة...') : t('تسجيل الحركة وتحديث الرصيد')}
-                </button>
-              </form>
-            </article>
-            <article className="inventory-note-panel">
-              <strong>{t('كيف يتم الحفاظ على دقة الرصيد؟')}</strong>
-              <p>
-                {t('كل عملية تُحفظ كسجل مستقل لا يمكن تعديله أو حذفه. الرصيد يُحدّث داخل نفس معاملة قاعدة البيانات، ولا يُسمح بالصرف الذي يؤدي إلى رصيد سالب.')}
-              </p>
-              <p>{t('إعادة إرسال نفس العملية بمفتاحها لا يكرر خصم أو إضافة الكمية.')}</p>
-            </article>
-          
+              {createMovement.isError && (
+                <p className="inventory-error" role="alert">
+                  {t(createMovement.error.message)}
+                </p>
+              )}
+              {updateReorder.isError && (
+                <p className="inventory-error" role="alert">
+                  {t(updateReorder.error.message)}
+                </p>
+              )}
+              <button
+                className="inventory-primary-button"
+                type="submit"
+                disabled={createMovement.isPending || !branchId || !selectedItem}
+              >
+                {createMovement.isPending
+                  ? t('جارٍ تسجيل الحركة...')
+                  : t('تسجيل الحركة وتحديث الرصيد')}
+              </button>
+            </form>
+          </article>
+          <article className="inventory-note-panel">
+            <strong>{t('كيف يتم الحفاظ على دقة الرصيد؟')}</strong>
+            <p>
+              {t(
+                'كل عملية تُحفظ كسجل مستقل لا يمكن تعديله أو حذفه. الرصيد يُحدّث داخل نفس معاملة قاعدة البيانات، ولا يُسمح بالصرف الذي يؤدي إلى رصيد سالب.',
+              )}
+            </p>
+            <p>{t('إعادة إرسال نفس العملية بمفتاحها لا يكرر خصم أو إضافة الكمية.')}</p>
+          </article>
         </div>
       )}
 
       {notice && (
-        <p className="inventory-success inventory-toast" role="status" aria-live="polite">{t(notice)}</p>
+        <p className="inventory-success inventory-toast" role="status" aria-live="polite">
+          {t(notice)}
+        </p>
       )}
 
-      {(activeWorkspaceTab === 'operations' || activeWorkspaceTab === 'adjustments') && accessToken && (
-        <InventoryOperations
-          tenantId={tenantId}
-          basePath={basePath}
-          authUserId={authUserId}
-          accessToken={accessToken}
-          branchId={branchId}
-          vertical={vertical}
-          branches={branches}
-          stockItems={allStockItems.map((item) => ({
-            productId: item.productId,
-            variantId: item.variantId,
-            name: item.name,
-            unitCode: item.unitCode,
-            quantityOnHand: item.quantityOnHand,
-          }))}
-          canManage={canManage}
-          canApprove={['owner', 'admin', 'manager'].includes(current.role) && ['trialing', 'active'].includes(current.tenant.status)}
-          initialPanel={activeWorkspaceTab === 'adjustments' ? 'adjustments' : 'transfers'}
-          onInventoryChanged={() => {
-            void queryClient.invalidateQueries({ queryKey: stockKey });
-            void queryClient.invalidateQueries({ queryKey: movementsKey });
-          }}
-        />
-      )}
+      {(activeWorkspaceTab === 'operations' || activeWorkspaceTab === 'adjustments') &&
+        accessToken && (
+          <InventoryOperations
+            tenantId={tenantId}
+            basePath={basePath}
+            authUserId={authUserId}
+            accessToken={accessToken}
+            branchId={branchId}
+            vertical={vertical}
+            branches={branches}
+            stockItems={allStockItems.map((item) => ({
+              productId: item.productId,
+              variantId: item.variantId,
+              name: item.name,
+              unitCode: item.unitCode,
+              quantityOnHand: item.quantityOnHand,
+            }))}
+            canManage={canManage}
+            canApprove={
+              ['owner', 'admin', 'manager'].includes(current.role) &&
+              ['trialing', 'active'].includes(current.tenant.status)
+            }
+            initialPanel={activeWorkspaceTab === 'adjustments' ? 'adjustments' : 'transfers'}
+            onInventoryChanged={() => {
+              void queryClient.invalidateQueries({ queryKey: stockKey });
+              void queryClient.invalidateQueries({ queryKey: movementsKey });
+            }}
+          />
+        )}
     </section>
   );
 }

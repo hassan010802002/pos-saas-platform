@@ -26,7 +26,7 @@ const navigation = [
   { id: 'pos', label: 'نقطة البيع', icon: Store },
   { id: 'sales', label: 'الطلبات والمبيعات', icon: ShoppingBag },
   { id: 'catalog', label: 'المنتجات والكتالوج', icon: Package },
-  { id: 'inventory', label: 'المخزون', icon: Boxes },
+  { id: 'inventory', label: 'المخزن', icon: Boxes },
   { id: 'branches', label: 'الشركات والفروع', icon: Building2 },
   { id: 'users', label: 'المستخدمون والصلاحيات', icon: Users },
   { id: 'payments', label: 'المدفوعات', icon: CreditCard },
@@ -168,7 +168,9 @@ export default function App() {
               </div>
               <div className="top-actions">
                 <span className="date-pill">
-                  {new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { dateStyle: 'medium' }).format(new Date())}
+                  {new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', {
+                    dateStyle: 'medium',
+                  }).format(new Date())}
                 </span>
               </div>
             </header>
@@ -177,7 +179,9 @@ export default function App() {
                 <div className="welcome-kicker">{t('نظام موحّد لإدارة أعمالك')}</div>
                 <h2>{t('إدارة أعمالك من مكان واحد.')}</h2>
                 <p>
-                  {t('ابدأ بإضافة منتجاتك وتنظيم أرصدتها، ثم جهّز باقي وحدات التشغيل حسب احتياج نشاطك.')}
+                  {t(
+                    'ابدأ بإضافة منتجاتك وتنظيم أرصدتها، ثم جهّز باقي وحدات التشغيل حسب احتياج نشاطك.',
+                  )}
                 </p>
                 <div className="welcome-actions">
                   <button
@@ -276,7 +280,7 @@ export default function App() {
                       <Boxes />
                     </div>
                     <div>
-                      <strong>{t('المخزون')}</strong>
+                      <strong>{t('المخزن')}</strong>
                       <small>{t('أرصدة الفروع وحركات الاستلام والصرف والتسويات')}</small>
                     </div>
                     <span className="module-state">{t('قيد التنفيذ')}</span>
@@ -316,14 +320,16 @@ export default function App() {
                   <strong>{t('إدارة أرصدة الفروع')}</strong>
                 </div>
                 <p>
-                  {t('تُسجّل كل حركة في دفتر مستقل، ويُحدّث رصيد الفرع داخل نفس معاملة قاعدة البيانات لمنع الصرف الزائد وتكرار العمليات.')}
+                  {t(
+                    'تُسجّل كل حركة في دفتر مستقل، ويُحدّث رصيد الفرع داخل نفس معاملة قاعدة البيانات لمنع الصرف الزائد وتكرار العمليات.',
+                  )}
                 </p>
                 <button
                   className="primary-btn"
                   type="button"
                   onClick={() => setActivePage('inventory')}
                 >
-                  {t('إدارة المخزون')}
+                  {t('إدارة المخزن')}
                 </button>
               </article>
             </section>

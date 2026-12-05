@@ -42,6 +42,11 @@ export class InventoryQueryDto {
   limit?: number;
 
   @IsOptional()
+  @IsString()
+  @Length(1, 500)
+  cursor?: string;
+
+  @IsOptional()
   @IsUUID()
   productId?: string;
 

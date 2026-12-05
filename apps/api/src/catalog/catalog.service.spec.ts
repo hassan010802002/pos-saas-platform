@@ -158,7 +158,6 @@ describe('CatalogService product commands', () => {
   });
 });
 
-
 describe('CatalogService product category updates', () => {
   it('updates a product and replaces multiple category links through one caller-scoped RPC', async () => {
     const builder: any = {};

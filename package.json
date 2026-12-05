@@ -17,6 +17,11 @@
     "supabase:stop": "supabase stop",
     "supabase:reset": "supabase db reset"
   },
+  "pnpm": {
+    "overrides": {
+      "minimatch": "11.0.10"
+    }
+  },
   "devDependencies": {
     "prettier": "3.6.2",
     "supabase": "^3.4.0",

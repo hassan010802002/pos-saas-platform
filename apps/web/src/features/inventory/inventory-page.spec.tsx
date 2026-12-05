@@ -56,7 +56,7 @@ beforeEach(() => {
 describe('InventoryPage', () => {
   it('shows a focused stock overview and opens the movement form on demand', async () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: 'إدارة المخزون' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'إدارة المخزن' })).toBeInTheDocument();
     expect(screen.getByLabelText('الفرع')).toHaveValue('branch-1');
     expect(screen.getByRole('heading', { name: 'أرصدة المنتجات' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'تسجيل حركة جديدة' })).not.toBeInTheDocument();
@@ -111,8 +111,16 @@ describe('InventoryPage', () => {
       if (url.includes('/inventory/movements?')) {
         return { ok: true, json: async () => [] } as Response;
       }
-      if (url.includes('/inventory/transfers?') || url.includes('/inventory/count-sessions?') || url.includes('/inventory/adjustment-requests?') || url.includes('/inventory/audit?')) {
-        return { ok: true, json: async () => ({ items: [], page: 1, pageSize: 20, total: 0, hasMore: false }) } as Response;
+      if (
+        url.includes('/inventory/transfers?') ||
+        url.includes('/inventory/count-sessions?') ||
+        url.includes('/inventory/adjustment-requests?') ||
+        url.includes('/inventory/audit?')
+      ) {
+        return {
+          ok: true,
+          json: async () => ({ items: [], page: 1, pageSize: 20, total: 0, hasMore: false }),
+        } as Response;
       }
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -145,19 +153,37 @@ describe('InventoryPage', () => {
           json: async () => ({
             branchId: 'branch-1',
             vertical: 'restaurant',
-            items: [{
-              productId: 'product-1', variantId: null, name: 'منتج تجريبي', sku: 'SKU-1',
-              barcode: null, unitCode: 'pcs', balanceId: 'balance-1', quantityOnHand: 12,
-              reorderLevel: 2, lastMovementAt: null, lowStock: false,
-            }],
+            items: [
+              {
+                productId: 'product-1',
+                variantId: null,
+                name: 'منتج تجريبي',
+                sku: 'SKU-1',
+                barcode: null,
+                unitCode: 'pcs',
+                balanceId: 'balance-1',
+                quantityOnHand: 12,
+                reorderLevel: 2,
+                lastMovementAt: null,
+                lowStock: false,
+              },
+            ],
           }),
         } as Response;
       }
       if (url.includes('/inventory/movements?')) {
         return { ok: true, json: async () => [] } as Response;
       }
-      if (url.includes('/inventory/transfers?') || url.includes('/inventory/count-sessions?') || url.includes('/inventory/adjustment-requests?') || url.includes('/inventory/audit?')) {
-        return { ok: true, json: async () => ({ items: [], page: 1, pageSize: 20, total: 0, hasMore: false }) } as Response;
+      if (
+        url.includes('/inventory/transfers?') ||
+        url.includes('/inventory/count-sessions?') ||
+        url.includes('/inventory/adjustment-requests?') ||
+        url.includes('/inventory/audit?')
+      ) {
+        return {
+          ok: true,
+          json: async () => ({ items: [], page: 1, pageSize: 20, total: 0, hasMore: false }),
+        } as Response;
       }
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -166,7 +192,9 @@ describe('InventoryPage', () => {
     renderPage();
     await screen.getByRole('tab', { name: /التسوية/ }).click();
 
-    expect(await screen.findByRole('heading', { name: 'إدارة تسويات المخزون' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'إدارة تسويات المخزون' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'طلبات التسوية المعلقة' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'إنشاء طلب تسوية' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'إرسال طلب التسوية' })).toBeInTheDocument();

@@ -250,6 +250,7 @@ export class InventoryService {
   async listMovements(tenantId: string, accessToken: string, filters: InventoryQueryDto) {
     const supabase = this.clients.create(accessToken);
     await this.assertBranchAccess(supabase, tenantId, filters.branchId);
+    const pageSize = Math.min(filters.limit ?? 30, 100);
     let query = supabase
       .from('inventory_stock_movements')
       .select(
@@ -260,12 +261,38 @@ export class InventoryService {
       .eq('vertical', filters.vertical)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
-      .limit(Math.min(filters.limit ?? 50, 100));
+      .limit(pageSize + 1);
 
     if (filters.productId) query = query.eq('product_id', filters.productId);
+    if (filters.cursor) {
+      let cursor: { createdAt?: string; id?: string };
+      try {
+        cursor = JSON.parse(decodeURIComponent(filters.cursor)) as {
+          createdAt?: string;
+          id?: string;
+        };
+      } catch {
+        throw new BadRequestException('مؤشر صفحة الحركات غير صالح.');
+      }
+      if (!cursor.createdAt || !cursor.id || !Number.isFinite(Date.parse(cursor.createdAt))) {
+        throw new BadRequestException('مؤشر صفحة الحركات غير صالح.');
+      }
+      query = query.or(
+        `created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`,
+      );
+    }
+
     const { data, error } = await query;
     if (error) this.throwDatabaseError(error);
-    return data ?? [];
+    const rows = data ?? [];
+    const hasMore = rows.length > pageSize;
+    const items = hasMore ? rows.slice(0, pageSize) : rows;
+    const last = items.at(-1);
+    const nextCursor =
+      hasMore && last
+        ? encodeURIComponent(JSON.stringify({ createdAt: last.created_at, id: last.id }))
+        : null;
+    return { items, nextCursor, hasMore, pageSize };
   }
 
   async updateReorderLevel(
@@ -626,7 +653,8 @@ export class InventoryService {
     accessToken: string,
     filters: InventoryQueryDto,
   ): Promise<string> {
-    const rows = await this.listMovements(tenantId, accessToken, { ...filters, limit: 100 });
+    const page = await this.listMovements(tenantId, accessToken, { ...filters, limit: 100 });
+    const rows = page.items;
     const columns = [
       'id',
       'branch_id',

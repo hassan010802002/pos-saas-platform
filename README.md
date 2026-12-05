@@ -16,6 +16,7 @@ This patch is based on the uploaded `pos-saas-platform-main.zip`.
   - Balances the inventory dashboard and operations columns.
   - Removes the unnecessary 920px cap from the movement workspace.
   - Standardizes responsive sizing, form controls, and spacing across inventory panels and operation tabs.
+
 ## Apply
 
 Copy the changed files into the project root, preserving their folder structure. Only the three files listed above are included in this patch.
