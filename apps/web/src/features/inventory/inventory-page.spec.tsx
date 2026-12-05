@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InventoryPage } from './inventory-page';
@@ -54,10 +54,14 @@ beforeEach(() => {
 });
 
 describe('InventoryPage', () => {
-  it('shows the inventory workspace and movement form for inventory staff', () => {
+  it('shows a focused stock overview and opens the movement form on demand', async () => {
     renderPage();
     expect(screen.getByRole('heading', { name: 'إدارة المخزون' })).toBeInTheDocument();
     expect(screen.getByLabelText('الفرع')).toHaveValue('branch-1');
+    expect(screen.getByRole('heading', { name: 'أرصدة المنتجات' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'تسجيل حركة جديدة' })).not.toBeInTheDocument();
+
+    await screen.getByRole('tab', { name: /تسجيل حركة/ }).click();
     expect(screen.getByRole('heading', { name: 'تسجيل حركة جديدة' })).toBeInTheDocument();
     expect(screen.getByLabelText('نوع الحركة')).toBeInTheDocument();
   });
@@ -107,16 +111,8 @@ describe('InventoryPage', () => {
       if (url.includes('/inventory/movements?')) {
         return { ok: true, json: async () => [] } as Response;
       }
-      if (
-        url.includes('/inventory/transfers?') ||
-        url.includes('/inventory/count-sessions?') ||
-        url.includes('/inventory/adjustment-requests?') ||
-        url.includes('/inventory/audit?')
-      ) {
-        return {
-          ok: true,
-          json: async () => ({ items: [], page: 1, pageSize: 20, total: 0, hasMore: false }),
-        } as Response;
+      if (url.includes('/inventory/transfers?') || url.includes('/inventory/count-sessions?') || url.includes('/inventory/adjustment-requests?') || url.includes('/inventory/audit?')) {
+        return { ok: true, json: async () => ({ items: [], page: 1, pageSize: 20, total: 0, hasMore: false }) } as Response;
       }
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -124,10 +120,7 @@ describe('InventoryPage', () => {
 
     renderPage();
 
-    const branchSelect = screen.getByRole('combobox', { name: 'الفرع' });
-    expect(
-      await within(branchSelect).findByRole('option', { name: 'فرع آخر · SECOND' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'فرع آخر · SECOND' })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/tenants/tenant-1/inventory/branches'),
       expect.objectContaining({

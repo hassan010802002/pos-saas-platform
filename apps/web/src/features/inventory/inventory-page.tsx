@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  ArrowLeftRight,
+  PlusCircle,
   ArrowDownToLine,
   ArrowUpFromLine,
   Boxes,
@@ -155,6 +157,7 @@ export function InventoryPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [selectedScope, setSelectedScope] = useState('');
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<'stock' | 'movement' | 'operations'>('stock');
   const [movementType, setMovementType] = useState<MovementInputType>('receipt');
   const [quantity, setQuantity] = useState('1');
   const [notes, setNotes] = useState('');
@@ -430,9 +433,25 @@ export function InventoryPage() {
         </article>
       </div>
 
-      <div className="inventory-layout">
-        <div className="inventory-main-column">
-          <article className="inventory-panel">
+            <nav className="inventory-workspace-tabs" role="tablist" aria-label="أقسام إدارة المخزون">
+        <button type="button" role="tab" aria-selected={activeWorkspaceTab === 'stock'} onClick={() => setActiveWorkspaceTab('stock')}>
+          <Boxes size={16} /> الأرصدة والحركات
+        </button>
+        {canManage && (
+          <button type="button" role="tab" aria-selected={activeWorkspaceTab === 'movement'} onClick={() => setActiveWorkspaceTab('movement')}>
+            <PlusCircle size={16} /> تسجيل حركة
+          </button>
+        )}
+        {accessToken && (
+          <button type="button" role="tab" aria-selected={activeWorkspaceTab === 'operations'} onClick={() => setActiveWorkspaceTab('operations')}>
+            <ArrowLeftRight size={16} /> التحويلات والجرد والمراجعة
+          </button>
+        )}
+      </nav>
+
+      {activeWorkspaceTab === 'stock' && (
+        <div className="inventory-dashboard-layout">
+<article className="inventory-panel">
             <div className="inventory-panel-header">
               <div className="inventory-panel-icon">
                 <Package size={20} />
@@ -562,8 +581,7 @@ export function InventoryPage() {
               </div>
             )}
           </article>
-
-          <article className="inventory-panel">
+<article className="inventory-panel">
             <div className="inventory-panel-header">
               <div className="inventory-panel-icon">
                 <History size={20} />
@@ -627,9 +645,11 @@ export function InventoryPage() {
             )}
           </article>
         </div>
+      )}
 
-        {canManage && (
-          <aside className="inventory-side-column">
+      {activeWorkspaceTab === 'movement' && canManage && (
+        <div className="inventory-form-view">
+
             <article className="inventory-panel">
               <div className="inventory-panel-header">
                 <div className="inventory-panel-icon">
@@ -735,10 +755,11 @@ export function InventoryPage() {
               </p>
               <p>إعادة إرسال نفس العملية بمفتاحها لا يكرر خصم أو إضافة الكمية.</p>
             </article>
-          </aside>
-        )}
-      </div>
-      {accessToken && (
+          
+        </div>
+      )}
+
+      {activeWorkspaceTab === 'operations' && accessToken && (
         <InventoryOperations
           tenantId={tenantId}
           basePath={basePath}
@@ -755,10 +776,7 @@ export function InventoryPage() {
             quantityOnHand: item.quantityOnHand,
           }))}
           canManage={canManage}
-          canApprove={
-            ['owner', 'admin', 'manager'].includes(current.role) &&
-            ['trialing', 'active'].includes(current.tenant.status)
-          }
+          canApprove={['owner', 'admin', 'manager'].includes(current.role) && ['trialing', 'active'].includes(current.tenant.status)}
           onInventoryChanged={() => {
             void queryClient.invalidateQueries({ queryKey: stockKey });
             void queryClient.invalidateQueries({ queryKey: movementsKey });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Boxes, Layers3, PackagePlus, RefreshCw, Search } from 'lucide-react';
+import { Boxes, Layers3, PackagePlus, RefreshCw, Search, PlusCircle, Tags } from 'lucide-react';
 import { useAuth } from '../auth/auth-context';
 import { useTenantWorkspace } from '../tenants/tenant-workspace-context';
 import './catalog.css';
@@ -98,6 +98,7 @@ export function CatalogPage() {
   const [productBarcode, setProductBarcode] = useState('');
   const [trackInventory, setTrackInventory] = useState(true);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
+  const [activeSection, setActiveSection] = useState<'products' | 'categories' | 'add-product' | 'add-category'>('products');
   const accessToken = session?.access_token;
   const canManage =
     ['owner', 'admin', 'manager'].includes(current.role) &&
@@ -225,9 +226,29 @@ export function CatalogPage() {
         </p>
       )}
 
-      <div className="catalog-layout">
-        <div className="catalog-main-column">
-          <article className="catalog-panel">
+            <nav className="catalog-workspace-tabs" role="tablist" aria-label="أقسام الكتالوج">
+        <button type="button" role="tab" aria-selected={activeSection === 'products'} onClick={() => setActiveSection('products')}>
+          <Boxes size={16} /> المنتجات
+        </button>
+        <button type="button" role="tab" aria-selected={activeSection === 'categories'} onClick={() => setActiveSection('categories')}>
+          <Tags size={16} /> التصنيفات
+        </button>
+        {canManage && (
+          <>
+            <button type="button" role="tab" aria-selected={activeSection === 'add-product'} onClick={() => setActiveSection('add-product')}>
+              <PlusCircle size={16} /> إضافة منتج
+            </button>
+            <button type="button" role="tab" aria-selected={activeSection === 'add-category'} onClick={() => setActiveSection('add-category')}>
+              <Layers3 size={16} /> إضافة تصنيف
+            </button>
+          </>
+        )}
+      </nav>
+
+      <div className="catalog-content">
+        {activeSection === 'products' && (
+          <div className="catalog-single-column">
+<article className="catalog-panel">
             <div className="catalog-panel-heading">
               <div className="catalog-panel-icon">
                 <Boxes size={19} />
@@ -310,8 +331,11 @@ export function CatalogPage() {
               </span>
             )}
           </article>
-
-          <article className="catalog-panel">
+          </div>
+        )}
+        {activeSection === 'categories' && (
+          <div className="catalog-single-column">
+<article className="catalog-panel">
             <div className="catalog-panel-heading">
               <div className="catalog-panel-icon">
                 <Layers3 size={19} />
@@ -343,11 +367,11 @@ export function CatalogPage() {
               </div>
             )}
           </article>
-        </div>
-
-        {canManage && (
-          <aside className="catalog-side-column">
-            <article className="catalog-panel">
+          </div>
+        )}
+        {canManage && activeSection === 'add-product' && (
+          <div className="catalog-single-column">
+<article className="catalog-panel">
               <div className="catalog-panel-heading">
                 <div>
                   <h2>إضافة منتج</h2>
@@ -432,8 +456,11 @@ export function CatalogPage() {
                 </button>
               </form>
             </article>
-
-            <article className="catalog-panel">
+          </div>
+        )}
+        {canManage && activeSection === 'add-category' && (
+          <div className="catalog-single-column">
+<article className="catalog-panel">
               <div className="catalog-panel-heading">
                 <div>
                   <h2>إضافة تصنيف</h2>
@@ -483,9 +510,10 @@ export function CatalogPage() {
                 </button>
               </form>
             </article>
-          </aside>
+          </div>
         )}
       </div>
+
     </section>
   );
 }

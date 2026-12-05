@@ -55,10 +55,12 @@
 html {
   min-width: 320px;
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 body {
   min-width: 320px;
   min-height: 100vh;
+  overflow-x: clip;
   margin: 0;
   background: var(--page);
   color: var(--text);
@@ -83,9 +85,13 @@ button:disabled {
 }
 
 .shell {
-  min-height: 100vh;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   display: grid;
   grid-template-columns: 270px minmax(0, 1fr);
+  overflow: hidden;
   background: var(--page);
 }
 
@@ -96,6 +102,9 @@ button:disabled {
   height: 100vh;
   min-height: 620px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   display: flex;
   flex-direction: column;
   padding: 22px 15px 16px;
@@ -103,6 +112,10 @@ button:disabled {
   background: var(--nav);
   color: #f4f7fb;
 }
+.sidebar::-webkit-scrollbar {
+  display: none;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -320,10 +333,17 @@ button:disabled {
 
 .main {
   width: 100%;
-  max-width: 1680px;
+  height: 100%;
   min-width: 0;
+  min-height: 0;
   margin: 0 auto;
-  padding: 30px clamp(18px, 2.6vw, 42px) 20px;
+  padding: 30px clamp(18px, 2.6vw, 42px) 28px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #c4d0dc transparent;
 }
 .topbar {
   display: flex;
@@ -751,6 +771,10 @@ footer span {
 @media (max-width: 760px) {
   .shell {
     display: block;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
   }
   .sidebar {
     position: sticky;
@@ -826,6 +850,10 @@ footer span {
     height: 32px;
   }
   .main {
+    height: auto;
+    min-height: calc(100vh - 130px);
+    min-height: calc(100dvh - 130px);
+    overflow: visible;
     padding: 20px 14px;
   }
   .topbar {
