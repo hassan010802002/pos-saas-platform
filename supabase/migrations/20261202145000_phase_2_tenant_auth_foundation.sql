@@ -1,5 +1,5 @@
 -- POS SaaS Platform — tenant/auth foundation.
--- Apply only to a dedicated POS SaaS Supabase project or local Supabase.
+-- Apply only to the dedicated POS SaaS Supabase project.
 -- Shared-schema tenancy with explicit tenant and branch boundaries.
 
 begin;
@@ -78,9 +78,6 @@ create index branch_memberships_branch_tenant_idx
 create index branch_memberships_membership_tenant_idx
   on public.branch_memberships (membership_id, tenant_id);
 
--- These helpers are SECURITY DEFINER to avoid recursive RLS evaluation when a policy
--- needs to inspect tenant_memberships or branch_memberships. They live outside the
--- exposed public schema and have a fixed search_path.
 create or replace function private.has_active_tenant_membership(p_tenant_id uuid)
 returns boolean
 language sql
@@ -142,8 +139,6 @@ as $$
     );
 $$;
 
--- The only SECURITY DEFINER write operation: creates the tenant and its initial
--- owner/branch in one transaction and binds ownership to auth.uid().
 create or replace function private.create_tenant_with_owner(
   p_name text,
   p_slug text,
@@ -213,8 +208,6 @@ begin
 end;
 $$;
 
--- Public PostgREST entry point is invoker-rights only. The private helper performs
--- the operation after verifying that a real authenticated user is present.
 create or replace function public.create_tenant_with_owner(
   p_name text,
   p_slug text,
@@ -271,7 +264,6 @@ create policy branch_memberships_select_self_or_tenant_admin
     )
   );
 
--- Clients may read only rows covered by RLS. Writes are exposed only through the RPC.
 revoke all on public.tenants, public.tenant_memberships, public.branches, public.branch_memberships
   from anon, authenticated;
 grant select on public.tenants, public.tenant_memberships, public.branches, public.branch_memberships
@@ -279,11 +271,13 @@ grant select on public.tenants, public.tenant_memberships, public.branches, publ
 
 revoke all on schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
+
 revoke all on function private.has_active_tenant_membership(uuid) from public, anon, authenticated;
 revoke all on function private.can_manage_tenant(uuid) from public, anon, authenticated;
 revoke all on function private.can_access_branch(uuid, uuid) from public, anon, authenticated;
 revoke all on function private.create_tenant_with_owner(text, text, public.business_vertical[], text, text)
   from public, anon, authenticated;
+
 grant execute on function private.has_active_tenant_membership(uuid) to authenticated;
 grant execute on function private.can_manage_tenant(uuid) to authenticated;
 grant execute on function private.can_access_branch(uuid, uuid) to authenticated;
@@ -295,4 +289,4 @@ revoke all on function public.create_tenant_with_owner(text, text, public.busine
 grant execute on function public.create_tenant_with_owner(text, text, public.business_vertical[], text, text)
   to authenticated;
 
-commit;
+commit;;

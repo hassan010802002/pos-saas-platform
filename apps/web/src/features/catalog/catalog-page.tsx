@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Boxes, Layers3, PackagePlus, RefreshCw, Search, PlusCircle, Tags } from 'lucide-react';
+import { Boxes, Layers3, PackagePlus, RefreshCw, Search, PlusCircle, Tags, Pencil, X } from 'lucide-react';
 import { useAuth } from '../auth/auth-context';
 import { useTenantWorkspace } from '../tenants/tenant-workspace-context';
+import { useLocale } from '../../lib/locale';
 import './catalog.css';
 
 type Vertical = 'restaurant' | 'retail';
@@ -85,6 +86,7 @@ async function apiRequest<T>(path: string, accessToken: string, init?: RequestIn
 export function CatalogPage() {
   const { session } = useAuth();
   const { current } = useTenantWorkspace();
+  const { t, direction, locale } = useLocale();
   const queryClient = useQueryClient();
   const tenantId = current.tenant.id;
   const enabledVerticals = current.tenant.enabled_verticals as Vertical[];
@@ -98,7 +100,15 @@ export function CatalogPage() {
   const [productBarcode, setProductBarcode] = useState('');
   const [trackInventory, setTrackInventory] = useState(true);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [productDraft, setProductDraft] = useState({
+    name: '', description: '', sku: '', barcode: '', unitCode: 'pcs',
+    trackInventory: true, isActive: true, categoryIds: [] as string[],
+  });
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [categoryDraft, setCategoryDraft] = useState({ name: '', slug: '', isActive: true });
   const [activeSection, setActiveSection] = useState<'products' | 'categories' | 'add-product' | 'add-category'>('products');
+  const [toast, setToast] = useState<string | null>(null);
   const accessToken = session?.access_token;
   const canManage =
     ['owner', 'admin', 'manager'].includes(current.role) &&
@@ -106,6 +116,12 @@ export function CatalogPage() {
   const basePath = `/tenants/${encodeURIComponent(tenantId)}/catalog`;
   const categoriesKey = ['catalog', 'categories', tenantId, vertical] as const;
   const productsKey = ['catalog', 'products', tenantId, vertical, debouncedSearch] as const;
+
+  useEffect(() => {
+    if (!toast) return;
+    const timeoutId = window.setTimeout(() => setToast(null), 4200);
+    return () => window.clearTimeout(timeoutId);
+  }, [toast]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
@@ -124,7 +140,7 @@ export function CatalogPage() {
     queryKey: categoriesKey,
     enabled: Boolean(accessToken),
     queryFn: () =>
-      apiRequest<CatalogCategory[]>(`${basePath}/categories?vertical=${vertical}`, accessToken!),
+      apiRequest<CatalogCategory[]>(`${basePath}/categories?vertical=${vertical}&includeInactive=true`, accessToken!),
   });
 
   const productsQuery = useInfiniteQuery({
@@ -153,6 +169,7 @@ export function CatalogPage() {
     onSuccess: async () => {
       setCategoryName('');
       setCategorySlug('');
+      setToast(t('تمت إضافة التصنيف.'));
       await queryClient.invalidateQueries({ queryKey: categoriesKey });
     },
   });
@@ -176,9 +193,50 @@ export function CatalogPage() {
       setProductBarcode('');
       setTrackInventory(true);
       setSelectedCategoryIds([]);
+      setToast(t('تمت إضافة المنتج.'));
       await queryClient.invalidateQueries({
         queryKey: ['catalog', 'products', tenantId],
       });
+    },
+  });
+
+  const updateProduct = useMutation({
+    mutationFn: ({ productId, draft }: { productId: string; draft: typeof productDraft }) =>
+      apiRequest<CatalogProduct>(`${basePath}/products/${productId}`, accessToken!, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: draft.name.trim(),
+          description: draft.description.trim() || null,
+          sku: draft.sku.trim() || null,
+          barcode: draft.barcode.trim() || null,
+          unitCode: draft.unitCode.trim() || 'pcs',
+          trackInventory: draft.trackInventory,
+          isActive: draft.isActive,
+          categoryIds: draft.categoryIds,
+        }),
+      }),
+    onSuccess: async () => {
+      setEditingProductId(null);
+      setToast(t('تم حفظ تعديلات المنتج'));
+      await queryClient.invalidateQueries({ queryKey: ['catalog', 'products', tenantId] });
+    },
+  });
+
+  const updateCategory = useMutation({
+    mutationFn: ({ categoryId, draft }: { categoryId: string; draft: typeof categoryDraft }) =>
+      apiRequest<CatalogCategory>(`${basePath}/categories/${categoryId}`, accessToken!, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: draft.name.trim(),
+          slug: draft.slug.trim().toLowerCase(),
+          isActive: draft.isActive,
+        }),
+      }),
+    onSuccess: async () => {
+      setEditingCategoryId(null);
+      setToast(t('تم حفظ تعديلات التصنيف'));
+      await queryClient.invalidateQueries({ queryKey: categoriesKey });
+      await queryClient.invalidateQueries({ queryKey: ['catalog', 'products', tenantId] });
     },
   });
 
@@ -186,6 +244,26 @@ export function CatalogPage() {
     () => productsQuery.data?.pages.flatMap((page) => page.items) ?? [],
     [productsQuery.data],
   );
+
+  function beginProductEdit(product: CatalogProduct) {
+    setEditingProductId(product.id);
+    setProductDraft({
+      name: product.name,
+      description: product.description ?? '',
+      sku: product.sku ?? '',
+      barcode: product.barcode ?? '',
+      unitCode: product.unit_code,
+      trackInventory: product.track_inventory,
+      isActive: product.is_active,
+      categoryIds: (product.catalog_product_categories ?? [])
+        .flatMap((item) => item.category ? [item.category.id] : []),
+    });
+  }
+
+  function beginCategoryEdit(category: CatalogCategory) {
+    setEditingCategoryId(category.id);
+    setCategoryDraft({ name: category.name, slug: category.slug, isActive: category.is_active });
+  }
 
   function submitCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -198,22 +276,23 @@ export function CatalogPage() {
   }
 
   return (
-    <section className="catalog-page" dir="rtl">
+    <section className="catalog-page" dir={direction}>
+      {toast && <p className="catalog-toast" role="status" aria-live="polite">{t(toast)}</p>}
       <header className="catalog-heading">
         <div>
-          <span className="catalog-eyebrow">مساحة العمل / الكتالوج</span>
-          <h1>المنتجات والكتالوج</h1>
-          <p>أضف المنتجات ونظّمها في تصنيفات واضحة، مع اختيار نوع النشاط.</p>
+          <span className="catalog-eyebrow">{t('مساحة العمل / الكتالوج')}</span>
+          <h1>{t('المنتجات والكتالوج')}</h1>
+          <p>{t('أضف المنتجات ونظّمها في تصنيفات واضحة، مع اختيار نوع النشاط.')}</p>
         </div>
         <label className="catalog-vertical-select">
-          <span>نوع النشاط</span>
+          <span>{t('نوع النشاط')}</span>
           <select
             value={vertical}
             onChange={(event) => setVertical(event.target.value as Vertical)}
           >
             {enabledVerticals.map((item) => (
               <option value={item} key={item}>
-                {item === 'restaurant' ? 'مطاعم' : 'متاجر'}
+                {item === 'restaurant' ? t('مطاعم') : t('متاجر')}
               </option>
             ))}
           </select>
@@ -221,25 +300,23 @@ export function CatalogPage() {
       </header>
 
       {!canManage && (
-        <p className="catalog-notice">
-          يمكنك استعراض البيانات، لكن إضافة المنتجات والتصنيفات متاحة للمالك والمدير فقط.
-        </p>
+        <p className="catalog-notice">{t('يمكنك استعراض البيانات، لكن إضافة المنتجات والتصنيفات متاحة للمالك والمدير فقط.')}</p>
       )}
 
-            <nav className="catalog-workspace-tabs" role="tablist" aria-label="أقسام الكتالوج">
+            <nav className="catalog-workspace-tabs" role="tablist" aria-label={t('أقسام الكتالوج')}>
         <button type="button" role="tab" aria-selected={activeSection === 'products'} onClick={() => setActiveSection('products')}>
-          <Boxes size={16} /> المنتجات
+          <Boxes size={16} /> {t('المنتجات')}
         </button>
         <button type="button" role="tab" aria-selected={activeSection === 'categories'} onClick={() => setActiveSection('categories')}>
-          <Tags size={16} /> التصنيفات
+          <Tags size={16} /> {t('التصنيفات')}
         </button>
         {canManage && (
           <>
             <button type="button" role="tab" aria-selected={activeSection === 'add-product'} onClick={() => setActiveSection('add-product')}>
-              <PlusCircle size={16} /> إضافة منتج
+              <PlusCircle size={16} /> {t('إضافة منتج')}
             </button>
             <button type="button" role="tab" aria-selected={activeSection === 'add-category'} onClick={() => setActiveSection('add-category')}>
-              <Layers3 size={16} /> إضافة تصنيف
+              <Layers3 size={16} /> {t('إضافة تصنيف')}
             </button>
           </>
         )}
@@ -254,64 +331,110 @@ export function CatalogPage() {
                 <Boxes size={19} />
               </div>
               <div>
-                <h2>المنتجات</h2>
-                <p>{products.length} منتج في الصفحة الحالية</p>
+                <h2>{t('المنتجات')}</h2>
+                <p>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US').format(products.length)} {t('منتج في الصفحة الحالية')}</p>
               </div>
             </div>
             <label className="catalog-search">
               <Search size={17} />
-              <span className="sr-only">البحث عن منتج</span>
+              <span className="sr-only">{t('البحث عن منتج')}</span>
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="ابحث باسم المنتج أو الكود..."
+                placeholder={t('ابحث باسم المنتج أو الكود...')}
               />
             </label>
 
-            {productsQuery.isPending && <p className="catalog-empty">جارٍ تحميل المنتجات...</p>}
+            {productsQuery.isPending && <p className="catalog-empty">{t('جارٍ تحميل المنتجات...')}</p>}
             {productsQuery.isError && (
               <p className="catalog-error" role="alert">
-                {productsQuery.error.message}
+                {t(productsQuery.error.message)}
               </p>
             )}
             {!productsQuery.isPending && !productsQuery.isError && products.length === 0 && (
-              <p className="catalog-empty">
-                لا توجد منتجات مضافة لهذا النشاط حتى الآن. أضف أول منتج من النموذج.
-              </p>
+              <p className="catalog-empty">{t('لا توجد منتجات مضافة لهذا النشاط حتى الآن. أضف أول منتج من النموذج.')}</p>
             )}
             {products.length > 0 && (
               <div className="catalog-product-list">
                 {products.map((product) => (
-                  <article className="catalog-product-row" key={product.id}>
-                    <div className="catalog-product-thumb">
-                      <PackagePlus size={20} />
-                    </div>
-                    <div className="catalog-product-copy">
-                      <strong>{product.name}</strong>
-                      <span>
-                        {product.sku ? `كود المنتج: ${product.sku}` : 'بدون كود منتج'}
-                        {product.barcode ? ` · ${product.barcode}` : ''}
-                      </span>
-                      <small>
-                        {product.catalog_product_variants?.length ?? 0} نوع إضافي · وحدة القياس:{' '}
-                        {formatUnitCode(product.unit_code)}
-                      </small>
-                      {!!product.catalog_product_categories?.length && (
-                        <span className="catalog-product-categories">
-                          {product.catalog_product_categories
-                            .flatMap((item) => (item.category ? [item.category.name] : []))
-                            .join('، ')}
+                  <div className="catalog-product-entry" key={product.id}>
+                    <article className="catalog-product-row">
+                      <div className="catalog-product-thumb">
+                        <PackagePlus size={20} />
+                      </div>
+                      <div className="catalog-product-copy">
+                        <strong>{product.name}</strong>
+                        <span>
+                          {product.sku ? `${t('كود المنتج')}: ${product.sku}` : t('بدون كود منتج') }
+                          {product.barcode ? ` · ${product.barcode}` : ''}
                         </span>
+                        <small>
+                          {product.catalog_product_variants?.length ?? 0} {t('أنواع إضافية')} · {t('وحدة القياس')}: {t(formatUnitCode(product.unit_code))}
+                        </small>
+                        {!!product.catalog_product_categories?.length && (
+                          <span className="catalog-product-categories">
+                            {product.catalog_product_categories
+                              .flatMap((item) => (item.category ? [item.category.name] : []))
+                              .join('، ')}
+                          </span>
+                        )}
+                      </div>
+                      <span className={product.is_active ? 'catalog-status active' : 'catalog-status inactive'}>
+                        {product.is_active ? t('نشط') : t('غير نشط')}
+                      </span>
+                      {canManage && (
+                        <button type="button" className="catalog-edit-button"
+                          onClick={() => editingProductId === product.id ? setEditingProductId(null) : beginProductEdit(product)}>
+                          <Pencil size={14} /> {editingProductId === product.id ? t('إغلاق') : t('تعديل')}
+                        </button>
                       )}
-                    </div>
-                    <span
-                      className={
-                        product.is_active ? 'catalog-status active' : 'catalog-status inactive'
-                      }
-                    >
-                      {product.is_active ? 'نشط' : 'غير نشط'}
-                    </span>
-                  </article>
+                    </article>
+                    {editingProductId === product.id && (
+                      <form className="catalog-inline-editor" onSubmit={(event) => {
+                        event.preventDefault();
+                        updateProduct.mutate({ productId: product.id, draft: productDraft });
+                      }}>
+                        <div className="catalog-inline-editor-heading">
+                          <strong>{t('تعديل المنتج:')} {product.name}</strong>
+                          <button type="button" className="catalog-icon-button" aria-label={t('إغلاق التعديل')} onClick={() => setEditingProductId(null)}><X size={16}/></button>
+                        </div>
+                        <div className="catalog-edit-grid">
+                          <label>{t('اسم المنتج')}
+                            <input required maxLength={180} value={productDraft.name} onChange={(e) => setProductDraft((v) => ({ ...v, name: e.target.value }))}/>
+                          </label>
+                          <label>{t('وصف المنتج')}
+                            <textarea maxLength={4000} value={productDraft.description} onChange={(e) => setProductDraft((v) => ({ ...v, description: e.target.value }))}/>
+                          </label>
+                          <label>{t('كود المنتج')}
+                            <input maxLength={80} dir="ltr" value={productDraft.sku} onChange={(e) => setProductDraft((v) => ({ ...v, sku: e.target.value.toUpperCase() }))}/>
+                          </label>
+                          <label>{t('الباركود')}
+                            <input maxLength={80} dir="ltr" value={productDraft.barcode} onChange={(e) => setProductDraft((v) => ({ ...v, barcode: e.target.value }))}/>
+                          </label>
+                          <label>{t('وحدة القياس')}<input required maxLength={16} pattern="[A-Za-z0-9._-]+" dir="ltr" value={productDraft.unitCode} onChange={(e) => setProductDraft((v) => ({ ...v, unitCode: e.target.value }))}/>
+                          </label>
+                        </div>
+                        <fieldset className="catalog-category-picker">
+                          <legend>{t('الفئات المرتبط بها المنتج')}</legend>
+                          <p className="catalog-field-hint">{t('يمكن ربط المنتج بأكثر من فئة في نفس الوقت.')}</p>
+                          {categoriesQuery.data?.map((category) => (
+                            <label className="catalog-checkbox" key={category.id}>
+                              <input type="checkbox" checked={productDraft.categoryIds.includes(category.id)}
+                                disabled={!category.is_active && !productDraft.categoryIds.includes(category.id)}
+                                onChange={(event) => setProductDraft((v) => ({ ...v, categoryIds: event.target.checked ? [...v.categoryIds, category.id] : v.categoryIds.filter((id) => id !== category.id) }))}/>
+                              {category.name}
+                            </label>
+                          ))}
+                        </fieldset>
+                        <div className="catalog-edit-toggles">
+                          <label className="catalog-checkbox"><input type="checkbox" checked={productDraft.trackInventory} onChange={(e) => setProductDraft((v) => ({ ...v, trackInventory: e.target.checked }))}/>{t('تتبع الكمية بالمخزون')}</label>
+                          <label className="catalog-checkbox"><input type="checkbox" checked={productDraft.isActive} onChange={(e) => setProductDraft((v) => ({ ...v, isActive: e.target.checked }))}/>{t('المنتج نشط')}</label>
+                        </div>
+                        {updateProduct.isError && <p className="catalog-error" role="alert">{t(updateProduct.error.message)}</p>}
+                        <button className="catalog-primary-button" type="submit" disabled={updateProduct.isPending}>{updateProduct.isPending ? t('جارٍ حفظ التعديلات...') : t('حفظ تعديلات المنتج')}</button>
+                      </form>
+                    )}
+                  </div>
                 ))}
               </div>
             )}
@@ -322,13 +445,12 @@ export function CatalogPage() {
                 disabled={productsQuery.isFetchingNextPage}
                 onClick={() => void productsQuery.fetchNextPage()}
               >
-                {productsQuery.isFetchingNextPage ? 'جارٍ التحميل...' : 'تحميل المزيد'}
+                {productsQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('تحميل المزيد')}
               </button>
             )}
             {productsQuery.isRefetching && (
               <span className="catalog-refresh">
-                <RefreshCw size={13} /> تحديث البيانات
-              </span>
+                <RefreshCw size={13} />{t('تحديث البيانات')}</span>
             )}
           </article>
           </div>
@@ -341,27 +463,48 @@ export function CatalogPage() {
                 <Layers3 size={19} />
               </div>
               <div>
-                <h2>التصنيفات</h2>
-                <p>تنظيم المنتجات حسب نوع النشاط</p>
+                <h2>{t('التصنيفات')}</h2>
+                <p>{t('تنظيم المنتجات حسب نوع النشاط')}</p>
               </div>
             </div>
-            {categoriesQuery.isPending && <p className="catalog-empty">جارٍ تحميل التصنيفات...</p>}
+            {categoriesQuery.isPending && <p className="catalog-empty">{t('جارٍ تحميل التصنيفات...')}</p>}
             {categoriesQuery.isError && (
               <p className="catalog-error" role="alert">
-                {categoriesQuery.error.message}
+                {t(categoriesQuery.error.message)}
               </p>
             )}
             {!categoriesQuery.isPending &&
               !categoriesQuery.isError &&
               categoriesQuery.data?.length === 0 && (
-                <p className="catalog-empty">لا توجد تصنيفات مضافة بعد.</p>
+                <p className="catalog-empty">{t('لا توجد تصنيفات مضافة بعد.')}</p>
               )}
             {!!categoriesQuery.data?.length && (
               <div className="catalog-category-list">
                 {categoriesQuery.data.map((category) => (
-                  <div className="catalog-category-row" key={category.id}>
-                    <strong>{category.name}</strong>
-                    <span>{category.slug}</span>
+                  <div className="catalog-category-entry" key={category.id}>
+                    <div className="catalog-category-row">
+                      <strong>{category.name}</strong>
+                      <span>{category.slug}</span>
+                      <span className={category.is_active ? 'catalog-status active' : 'catalog-status inactive'}>{category.is_active ? t('نشط') : t('غير نشط')}</span>
+                      {canManage && <button type="button" className="catalog-edit-button" onClick={() => {
+                        if (editingCategoryId === category.id) setEditingCategoryId(null);
+                        else beginCategoryEdit(category);
+                      }}><Pencil size={14}/> {editingCategoryId === category.id ? t('إغلاق') : t('تعديل')}</button>}
+                    </div>
+                    {canManage && editingCategoryId === category.id && (
+                      <form className="catalog-inline-editor" onSubmit={(event) => {
+                        event.preventDefault();
+                        updateCategory.mutate({ categoryId: category.id, draft: categoryDraft });
+                      }}>
+                        <div className="catalog-edit-grid">
+                          <label>{t('اسم التصنيف')}<input required maxLength={120} value={categoryDraft.name} onChange={(e) => setCategoryDraft((v) => ({ ...v, name: e.target.value }))}/></label>
+                          <label>{t('كود التصنيف')}<input required maxLength={120} pattern="[a-z0-9]+(-[a-z0-9]+)*" dir="ltr" value={categoryDraft.slug} onChange={(e) => setCategoryDraft((v) => ({ ...v, slug: e.target.value.toLowerCase() }))}/></label>
+                        </div>
+                        <label className="catalog-checkbox"><input type="checkbox" checked={categoryDraft.isActive} onChange={(e) => setCategoryDraft((v) => ({ ...v, isActive: e.target.checked }))}/>{t('التصنيف نشط')}</label>
+                        {updateCategory.isError && <p className="catalog-error" role="alert">{t(updateCategory.error.message)}</p>}
+                        <button className="catalog-primary-button" type="submit" disabled={updateCategory.isPending}>{updateCategory.isPending ? t('جارٍ الحفظ...') : t('حفظ تعديلات التصنيف')}</button>
+                      </form>
+                    )}
                   </div>
                 ))}
               </div>
@@ -374,12 +517,12 @@ export function CatalogPage() {
 <article className="catalog-panel">
               <div className="catalog-panel-heading">
                 <div>
-                  <h2>إضافة منتج</h2>
-                  <p>إنشاء سجل منتج جديد</p>
+                  <h2>{t('إضافة منتج')}</h2>
+                  <p>{t('إنشاء سجل منتج جديد')}</p>
                 </div>
               </div>
               <form className="catalog-form" onSubmit={submitProduct}>
-                <label htmlFor="catalog-product-name">اسم المنتج</label>
+                <label htmlFor="catalog-product-name">{t('اسم المنتج')}</label>
                 <input
                   id="catalog-product-name"
                   required
@@ -389,7 +532,7 @@ export function CatalogPage() {
                   onChange={(event) => setProductName(event.target.value)}
                 />
                 <label htmlFor="catalog-product-sku">
-                  كود المنتج <span>اختياري</span>
+                  {t('كود المنتج')} <span>{t('اختياري')}</span>
                 </label>
                 <input
                   id="catalog-product-sku"
@@ -399,7 +542,7 @@ export function CatalogPage() {
                   dir="ltr"
                 />
                 <label htmlFor="catalog-product-barcode">
-                  الباركود <span>اختياري</span>
+                  الباركود <span>{t('اختياري')}</span>
                 </label>
                 <input
                   id="catalog-product-barcode"
@@ -410,8 +553,8 @@ export function CatalogPage() {
                 />
                 {categoriesQuery.data && categoriesQuery.data.length > 0 && (
                   <fieldset className="catalog-category-picker">
-                    <legend>التصنيفات</legend>
-                    {categoriesQuery.data.map((category) => (
+                    <legend>{t('التصنيفات')}</legend>
+                    {categoriesQuery.data.filter((category) => category.is_active).map((category) => (
                       <label className="catalog-checkbox" key={category.id}>
                         <input
                           type="checkbox"
@@ -435,16 +578,16 @@ export function CatalogPage() {
                     checked={trackInventory}
                     onChange={(event) => setTrackInventory(event.target.checked)}
                   />{' '}
-                  تتبع الكمية بالمخزون
+                  {t('تتبع الكمية بالمخزون')}
                 </label>
                 {createProduct.isError && (
                   <p className="catalog-error" role="alert">
-                    {createProduct.error.message}
+                    {t(createProduct.error.message)}
                   </p>
                 )}
                 {createProduct.isSuccess && (
                   <p className="catalog-success" role="status">
-                    تمت إضافة المنتج.
+                    {t('تمت إضافة المنتج.')}
                   </p>
                 )}
                 <button
@@ -452,7 +595,7 @@ export function CatalogPage() {
                   type="submit"
                   disabled={createProduct.isPending}
                 >
-                  {createProduct.isPending ? 'جارٍ الحفظ...' : 'حفظ المنتج'}
+                  {createProduct.isPending ? t('جارٍ الحفظ...') : t('حفظ المنتج')}
                 </button>
               </form>
             </article>
@@ -463,12 +606,12 @@ export function CatalogPage() {
 <article className="catalog-panel">
               <div className="catalog-panel-heading">
                 <div>
-                  <h2>إضافة تصنيف</h2>
-                  <p>أنشئ تصنيفًا لتنظيم الكتالوج</p>
+                  <h2>{t('إضافة تصنيف')}</h2>
+                  <p>{t('أنشئ تصنيفًا لتنظيم الكتالوج')}</p>
                 </div>
               </div>
               <form className="catalog-form" onSubmit={submitCategory}>
-                <label htmlFor="catalog-category-name">اسم التصنيف</label>
+                <label htmlFor="catalog-category-name">{t('اسم التصنيف')}</label>
                 <input
                   id="catalog-category-name"
                   required
@@ -477,7 +620,7 @@ export function CatalogPage() {
                   value={categoryName}
                   onChange={(event) => setCategoryName(event.target.value)}
                 />
-                <label htmlFor="catalog-category-slug">كود التصنيف</label>
+                <label htmlFor="catalog-category-slug">{t('كود التصنيف')}</label>
                 <input
                   id="catalog-category-slug"
                   required
@@ -489,16 +632,16 @@ export function CatalogPage() {
                   placeholder="hot-drinks"
                 />
                 <small className="catalog-field-hint">
-                  اكتب أحرفًا إنجليزية صغيرة وأرقامًا، واستخدم الشرطة للفصل بين الكلمات.
+                  {t('اكتب أحرفًا إنجليزية صغيرة وأرقامًا، واستخدم الشرطة للفصل بين الكلمات.')}
                 </small>
                 {createCategory.isError && (
                   <p className="catalog-error" role="alert">
-                    {createCategory.error.message}
+                    {t(createCategory.error.message)}
                   </p>
                 )}
                 {createCategory.isSuccess && (
                   <p className="catalog-success" role="status">
-                    تمت إضافة التصنيف.
+                    {t('تمت إضافة التصنيف.')}
                   </p>
                 )}
                 <button
@@ -506,7 +649,7 @@ export function CatalogPage() {
                   type="submit"
                   disabled={createCategory.isPending}
                 >
-                  {createCategory.isPending ? 'جارٍ الحفظ...' : 'حفظ التصنيف'}
+                  {createCategory.isPending ? t('جارٍ الحفظ...') : t('حفظ التصنيف')}
                 </button>
               </form>
             </article>

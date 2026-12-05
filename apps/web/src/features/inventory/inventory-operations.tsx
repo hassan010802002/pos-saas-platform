@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, ClipboardCheck, FileClock, ShieldCheck } from 'lucide-react';
+import { useLocale } from '../../lib/locale';
 
 type Vertical = 'restaurant' | 'retail';
 type Decision = 'approve' | 'reject';
@@ -67,6 +68,8 @@ interface CountLine {
 
 interface AdjustmentRequest {
   id: string;
+  requested_by: string;
+  branch_id?: string;
   quantity_delta: number | string;
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
@@ -95,6 +98,7 @@ interface InventoryOperationsProps {
   stockItems: OperationStockItem[];
   canManage: boolean;
   canApprove: boolean;
+  initialPanel?: 'transfers' | 'adjustments';
   onInventoryChanged: () => void;
 }
 
@@ -127,18 +131,18 @@ async function operationRequest<T>(
   return payload as T;
 }
 
-function formatQty(value: number | string): string {
-  return new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 3 }).format(Number(value));
+function formatQty(value: number | string, locale: 'ar' | 'en' = 'ar'): string {
+  return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 3 }).format(Number(value));
 }
 
-function formatMoment(value: string): string {
+function formatMoment(value: string, locale: 'ar' | 'en' = 'ar'): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? '—'
-    : new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    : new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-function statusLabel(status: string): string {
+function statusLabel(status: string, t: (value: string) => string): string {
   const labels: Record<string, string> = {
     draft: 'قيد الإدخال',
     submitted: 'بانتظار المراجعة',
@@ -147,7 +151,63 @@ function statusLabel(status: string): string {
     pending: 'بانتظار الموافقة',
     approved: 'تمت الموافقة',
   };
-  return labels[status] ?? status;
+  return labels[status] ? t(labels[status]) : status;
+}
+
+const auditActionLabels: Record<string, string> = {
+  adjustment_requested: 'طلب تسوية رصيد',
+  adjustment_approved: 'اعتماد تسوية رصيد',
+  adjustment_rejected: 'رفض تسوية رصيد',
+  count_started: 'بدء جلسة جرد',
+  count_submitted: 'إرسال الجرد للمراجعة',
+  count_approved: 'اعتماد الجرد',
+  count_rejected: 'رفض الجرد',
+  count_reconciled: 'تسوية فروقات الجرد',
+  count_self_approval_override: 'اعتماد ذاتي باستثناء مشرف المنصة',
+  transfer_created: 'إنشاء تحويل بين الفروع',
+  transfer_received: 'استلام تحويل',
+};
+
+const auditEntityLabels: Record<string, string> = {
+  adjustment_request: 'طلب تسوية',
+  count_session: 'جلسة جرد',
+  transfer: 'تحويل مخزون',
+};
+
+const auditMetadataLabels: Record<string, string> = {
+  movement_id: 'رقم حركة المخزون',
+  review_note: 'ملاحظة المراجع',
+  platform_super_admin_self_review: 'اعتماد ذاتي بصلاحية مشرف المنصة',
+  reason: 'سبب العملية',
+  approved_by: 'اعتمد بواسطة',
+  submitted_by: 'أرسل بواسطة',
+  line_count: 'عدد بنود الجرد',
+  changed_line_count: 'عدد البنود المتغيرة',
+  snapshot_at: 'وقت حفظ لقطة الرصيد',
+  reconciled_at: 'وقت التسوية',
+  quantity_delta: 'فرق الكمية',
+  product_id: 'معرّف المنتج',
+  from_branch_id: 'الفرع المصدر',
+  to_branch_id: 'الفرع المستلم',
+  quantity: 'الكمية',
+  notes: 'ملاحظات',
+};
+
+function auditValueLabel(value: unknown, locale: 'ar' | 'en'): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
+  if (typeof value === 'number') return formatQty(value, locale);
+  if (typeof value === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}T/.test(value)) return formatMoment(value, locale);
+    if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(value)) return value.slice(0, 8);
+    return value;
+  }
+  if (Array.isArray(value)) return value.map((item) => auditValueLabel(item, locale)).join(locale === 'ar' ? '، ' : ', ');
+  return JSON.stringify(value);
+}
+
+function auditActionLabel(action: string): string {
+  return auditActionLabels[action] ?? action.replaceAll('_', ' ');
 }
 
 const API_BASE_URL = (
@@ -167,11 +227,11 @@ export function InventoryOperations({
   canManage,
   canApprove,
   onInventoryChanged,
+  initialPanel = 'transfers',
 }: InventoryOperationsProps) {
   const queryClient = useQueryClient();
-  const [activePanel, setActivePanel] = useState<'transfers' | 'counts' | 'approvals' | 'audit'>(
-    'transfers',
-  );
+  const { t, direction, locale } = useLocale();
+  const [activePanel, setActivePanel] = useState<'transfers' | 'counts' | 'adjustments' | 'approvals' | 'audit'>(initialPanel);
   const [destinationBranchId, setDestinationBranchId] = useState('');
   const [transferScope, setTransferScope] = useState('');
   const [transferQuantity, setTransferQuantity] = useState('1');
@@ -193,12 +253,22 @@ export function InventoryOperations({
   const auditKey = ['inventory-4b', 'audit', tenantId, authUserId, branchId, vertical];
 
   useEffect(() => {
+    setActivePanel(initialPanel);
+  }, [initialPanel]);
+
+  useEffect(() => {
     setSelectedSessionId('');
     setTransferScope('');
     setAdjustmentScope('');
     setCountDrafts({});
     setCountLineNotes({});
   }, [branchId, vertical]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(null), 4200);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
 
   const transfersQuery = useQuery({
     queryKey: transferKey,
@@ -485,26 +555,24 @@ export function InventoryOperations({
     createAdjustment.error?.message;
 
   return (
-    <section className="inventory-operations" aria-label="عمليات المخزون المتقدمة">
+    <section className="inventory-operations" aria-label={t('عمليات المخزون المتقدمة')} dir={direction}>
       <div className="inventory-operations-heading">
         <div>
-          <span className="inventory-eyebrow">المرحلة 4B</span>
-          <h2>التحويلات والجرد والمراجعة</h2>
-          <p>تُسجّل كل عملية في سجل المخزون مع تحقق الصلاحيات ومنع تكرار التنفيذ.</p>
+          <span className="inventory-eyebrow">{t('المرحلة 4B')}</span>
+          <h2>{activePanel === 'adjustments' ? t('إدارة تسويات المخزون') : t('التحويلات والجرد والمراجعة')}</h2>
+          <p>{activePanel === 'adjustments' ? t('أنشئ طلبات التسوية وتابع الموافقات المعلقة دون تغيير الرصيد قبل الاعتماد.') : t('تُسجّل كل عملية في سجل المخزون مع تحقق الصلاحيات ومنع تكرار التنفيذ.')}</p>
         </div>
-        <button type="button" className="inventory-secondary-button" onClick={downloadCsv}>
-          تصدير آخر 100 حركة CSV
-        </button>
+        {activePanel !== 'adjustments' && <button type="button" className="inventory-secondary-button" onClick={downloadCsv}>{t('تصدير آخر 100 حركة CSV')}</button>}
       </div>
 
-      <div className="inventory-operation-tabs" role="tablist" aria-label="عمليات المخزون">
+      {activePanel !== 'adjustments' && <div className="inventory-operation-tabs" role="tablist" aria-label={t('التحويلات والجرد والمراجعة')}>
         <button
           type="button"
           role="tab"
           aria-selected={activePanel === 'transfers'}
           onClick={() => setActivePanel('transfers')}
         >
-          <ArrowLeftRight size={16} /> التحويلات
+          <ArrowLeftRight size={16} /> {t('التحويلات')}
         </button>
         <button
           type="button"
@@ -512,7 +580,7 @@ export function InventoryOperations({
           aria-selected={activePanel === 'counts'}
           onClick={() => setActivePanel('counts')}
         >
-          <ClipboardCheck size={16} /> الجرد الفعلي
+          <ClipboardCheck size={16} /> {t('الجرد الفعلي')}
         </button>
         <button
           type="button"
@@ -520,10 +588,8 @@ export function InventoryOperations({
           aria-selected={activePanel === 'approvals'}
           onClick={() => setActivePanel('approvals')}
         >
-          <ShieldCheck size={16} /> طلبات الاعتماد
-          {(pendingQuery.data?.total ?? 0) + submittedCounts.length > 0 && (
-            <span>{(pendingQuery.data?.total ?? 0) + submittedCounts.length}</span>
-          )}
+          <ShieldCheck size={16} /> {t('طلبات الاعتماد')}
+          {submittedCounts.length > 0 && <span>{submittedCounts.length}</span>}
         </button>
         <button
           type="button"
@@ -531,18 +597,18 @@ export function InventoryOperations({
           aria-selected={activePanel === 'audit'}
           onClick={() => setActivePanel('audit')}
         >
-          <FileClock size={16} /> سجل التدقيق
+          <FileClock size={16} /> {t('سجل التدقيق')}
         </button>
-      </div>
+      </div>}
 
       {notice && (
-        <p className="inventory-success" role="status">
-          {notice}
+        <p className="inventory-success inventory-toast" role="status" aria-live="polite">
+          {t(notice)}
         </p>
       )}
       {errorMessage && (
-        <p className="inventory-error" role="alert">
-          {errorMessage}
+        <p className="inventory-error inventory-toast error" role="alert" aria-live="assertive">
+          {t(errorMessage)}
         </p>
       )}
 
@@ -551,35 +617,35 @@ export function InventoryOperations({
           {canManage && (
             <form className="inventory-operation-form" onSubmit={submitTransfer}>
               <div>
-                <h3>إنشاء تحويل بين الفروع</h3>
-                <p>يتم تسجيل الخصم من الفرع المصدر والإضافة للفرع المستلم في معاملة واحدة.</p>
+                <h3>{t('إنشاء تحويل بين الفروع')}</h3>
+                <p>{t('يتم تسجيل الخصم من الفرع المصدر والإضافة للفرع المستلم في معاملة واحدة.')}</p>
               </div>
               <label>
-                الصنف / الصنف الفرعي
+                {t('الصنف / الصنف الفرعي')}
                 <select
                   required
                   value={transferScope}
                   onChange={(event) => setTransferScope(event.target.value)}
                 >
-                  <option value="">اختر صنفًا من مخزون الفرع الحالي</option>
+                  <option value="">{t('اختر صنفًا من مخزون الفرع الحالي')}</option>
                   {stockItems.map((item) => (
                     <option
                       key={`${item.productId}:${item.variantId ?? ''}`}
                       value={`${item.productId}:${item.variantId ?? ''}`}
                     >
-                      {item.name} · المتاح {formatQty(item.quantityOnHand)}
+                      {item.name} · {t('المتاح')} {formatQty(item.quantityOnHand, locale)}
                     </option>
                   ))}
                 </select>
               </label>
               <label>
-                الفرع المستلم
+                {t('الفرع المستلم')}
                 <select
                   required
                   value={destinationBranchId}
                   onChange={(event) => setDestinationBranchId(event.target.value)}
                 >
-                  <option value="">اختر الفرع المستلم</option>
+                  <option value="">{t('اختر الفرع المستلم')}</option>
                   {branches
                     .filter((branch) => branch.id !== branchId)
                     .map((branch) => (
@@ -590,7 +656,7 @@ export function InventoryOperations({
                 </select>
               </label>
               <label>
-                الكمية
+                {t('الكمية')}
                 <input
                   type="number"
                   required
@@ -601,13 +667,11 @@ export function InventoryOperations({
                   dir="ltr"
                 />
               </label>
-              <label>
-                ملاحظات التحويل
-                <input
+              <label>{t('ملاحظات التحويل')}<input
                   value={transferNotes}
                   maxLength={500}
                   onChange={(event) => setTransferNotes(event.target.value)}
-                  placeholder="رقم إذن التحويل أو ملاحظات..."
+                  placeholder={t('رقم إذن التحويل أو ملاحظات...')}
                 />
               </label>
               <button
@@ -617,7 +681,7 @@ export function InventoryOperations({
                   !canManage || createTransfer.isPending || !transferScope || !destinationBranchId
                 }
               >
-                {createTransfer.isPending ? 'جارٍ تسجيل التحويل...' : 'تأكيد التحويل الذري'}
+                {createTransfer.isPending ? t('جارٍ تسجيل التحويل...') : t('تأكيد التحويل الذري')}
               </button>
             </form>
           )}
@@ -625,11 +689,11 @@ export function InventoryOperations({
           <div className="inventory-operation-list">
             <div className="inventory-panel-header">
               <div>
-                <h3>آخر التحويلات</h3>
-                <p>التحويلات التي يكون الفرع الحالي مصدرًا أو مستلمًا فيها</p>
+                <h3>{t('آخر التحويلات')}</h3>
+                <p>{t('التحويلات التي يكون الفرع الحالي مصدرًا أو مستلمًا فيها')}</p>
               </div>
             </div>
-            {transfersQuery.isPending && <p className="inventory-empty">جارٍ تحميل التحويلات...</p>}
+            {transfersQuery.isPending && <p className="inventory-empty">{t('جارٍ تحميل التحويلات...')}</p>}
             {transfersQuery.isError && (
               <p className="inventory-error" role="alert">
                 {transfersQuery.error.message}
@@ -639,23 +703,23 @@ export function InventoryOperations({
               <div className="inventory-operation-row" key={transfer.id}>
                 <div>
                   <strong>
-                    {transfer.product?.name ?? 'منتج'}
+                    {transfer.product?.name ?? t('منتج')}
                     {transfer.variant?.name ? ` — ${transfer.variant.name}` : ''}
                   </strong>
                   <span>
-                    {transfer.from_branch?.name ?? 'فرع المصدر'} ←{' '}
-                    {transfer.to_branch?.name ?? 'فرع الاستلام'}
+                    {transfer.from_branch?.name ?? t('فرع المصدر')} ←{' '}
+                    {transfer.to_branch?.name ?? t('فرع الاستلام')}
                   </span>
                   <small>
-                    {formatMoment(transfer.created_at)}
+                    {formatMoment(transfer.created_at, locale)}
                     {transfer.notes ? ` · ${transfer.notes}` : ''}
                   </small>
                 </div>
-                <strong>{formatQty(transfer.quantity)}</strong>
+                <strong>{formatQty(transfer.quantity, locale)}</strong>
               </div>
             ))}
             {!transfersQuery.isPending && (transfersQuery.data?.items.length ?? 0) === 0 && (
-              <p className="inventory-empty">لا توجد تحويلات مسجلة لهذا الفرع.</p>
+              <p className="inventory-empty">{t('لا توجد تحويلات مسجلة لهذا الفرع.')}</p>
             )}
           </div>
         </div>
@@ -666,8 +730,8 @@ export function InventoryOperations({
           <div className="inventory-operation-list">
             <div className="inventory-panel-header">
               <div>
-                <h3>جلسات الجرد</h3>
-                <p>كل جلسة تبدأ بلقطة ثابتة للمخزون الحالي</p>
+                <h3>{t('جلسات الجرد')}</h3>
+                <p>{t('كل جلسة تبدأ بلقطة ثابتة للمخزون الحالي')}</p>
               </div>
               {canManage && (
                 <button
@@ -676,22 +740,20 @@ export function InventoryOperations({
                   onClick={() => createCount.mutate()}
                   disabled={createCount.isPending || !branchId}
                 >
-                  {createCount.isPending ? 'جارٍ الإنشاء...' : 'بدء جلسة جرد'}
+                  {createCount.isPending ? t('جارٍ الإنشاء...') : t('بدء جلسة جرد')}
                 </button>
               )}
             </div>
             {canManage && (
-              <label>
-                ملاحظات الجلسة
-                <input
+              <label>{t('ملاحظات الجلسة')}<input
                   value={countNotes}
                   maxLength={500}
                   onChange={(event) => setCountNotes(event.target.value)}
-                  placeholder="سبب الجرد أو رقم أمر الجرد..."
+                  placeholder={t('سبب الجرد أو رقم أمر الجرد...')}
                 />
               </label>
             )}
-            {countsQuery.isPending && <p className="inventory-empty">جارٍ تحميل جلسات الجرد...</p>}
+            {countsQuery.isPending && <p className="inventory-empty">{t('جارٍ تحميل جلسات الجرد...')}</p>}
             {(countsQuery.data?.items ?? []).map((session) => (
               <button
                 className={`inventory-session-row${selectedSessionId === session.id ? ' active' : ''}`}
@@ -700,35 +762,35 @@ export function InventoryOperations({
                 onClick={() => setSelectedSessionId(session.id)}
               >
                 <span>
-                  <strong>{formatMoment(session.created_at)}</strong>
+                  <strong>{formatMoment(session.created_at, locale)}</strong>
                   <small>
-                    {session.countedLineCount} / {session.lineCount} بند تم حصره
+                    {session.countedLineCount} / {session.lineCount} {t('بند تم حصره')}
                   </small>
                 </span>
                 <span className={`inventory-status ${session.status}`}>
-                  {statusLabel(session.status)}
+                  {statusLabel(session.status, t)}
                 </span>
               </button>
             ))}
             {!countsQuery.isPending && (countsQuery.data?.items.length ?? 0) === 0 && (
-              <p className="inventory-empty">لا توجد جلسات جرد مسجلة.</p>
+              <p className="inventory-empty">{t('لا توجد جلسات جرد مسجلة.')}</p>
             )}
           </div>
 
           <div className="inventory-operation-list">
             <div className="inventory-panel-header">
               <div>
-                <h3>بنود الجلسة</h3>
+                <h3>{t('بنود الجلسة')}</h3>
                 <p>
                   {selectedSession
-                    ? `لقطة الرصيد: ${formatMoment(selectedSession.snapshot_at)}`
-                    : 'اختر جلسة جرد لعرض الأصناف'}
+                    ? `${t('لقطة الرصيد:')} ${formatMoment(selectedSession.snapshot_at, locale)}`
+                    : t('اختر جلسة جرد لعرض الأصناف')}
                 </p>
               </div>
             </div>
             {selectedSession && (
               <div className="inventory-count-lines">
-                {linesQuery.isPending && <p className="inventory-empty">جارٍ تحميل البنود...</p>}
+                {linesQuery.isPending && <p className="inventory-empty">{t('جارٍ تحميل البنود...')}</p>}
                 {(linesQuery.data ?? []).map((line) => {
                   const locked =
                     selectedSession.status !== 'draft' && selectedSession.status !== 'rejected';
@@ -739,17 +801,15 @@ export function InventoryOperations({
                     <div className="inventory-count-line" key={line.id}>
                       <div>
                         <strong>
-                          {line.product?.name ?? 'منتج'}
+                          {line.product?.name ?? t('منتج')}
                           {line.variant?.name ? ` — ${line.variant.name}` : ''}
                         </strong>
                         <small>
-                          رصيد اللقطة: {formatQty(line.snapshot_quantity)}{' '}
+                          {t('رصيد اللقطة:')} {formatQty(line.snapshot_quantity, locale)}{' '}
                           {line.product?.unit_code ?? ''}
                         </small>
                       </div>
-                      <label>
-                        الكمية الفعلية
-                        <input
+                      <label>{t('الكمية الفعلية')}<input
                           type="number"
                           min="0"
                           max="1000000000"
@@ -772,14 +832,14 @@ export function InventoryOperations({
                           onClick={() => saveLine(line)}
                           disabled={saveCountLine.isPending}
                         >
-                          حفظ
+                          {t('حفظ')}
                         </button>
                       )}
                       {!locked && canManage && (
                         <input
                           aria-label={`ملاحظات ${line.product?.name ?? 'الصنف'}`}
                           className="inventory-count-note"
-                          placeholder="ملاحظة اختيارية"
+                          placeholder={t('ملاحظة اختيارية')}
                           value={countLineNotes[line.id] ?? ''}
                           onChange={(event) =>
                             setCountLineNotes((previous) => ({
@@ -802,12 +862,12 @@ export function InventoryOperations({
                       selectedSession.countedLineCount !== selectedSession.lineCount
                     }
                   >
-                    {submitCount.isPending ? 'جارٍ الإرسال...' : 'إرسال الجرد للمراجعة'}
+                    {submitCount.isPending ? t('جارٍ الإرسال...') : t('إرسال الجرد للمراجعة')}
                   </button>
                 )}
                 {selectedSession.review_note && (
                   <p className="inventory-review-note">
-                    ملاحظة المراجع: {selectedSession.review_note}
+                    {t('ملاحظة المراجع:')} {selectedSession.review_note}
                   </p>
                 )}
               </div>
@@ -816,221 +876,134 @@ export function InventoryOperations({
         </div>
       )}
 
-      {activePanel === 'approvals' && (
-        <div className="inventory-operation-content">
-          {!canApprove && (
-            <p className="inventory-readonly">
-              طلبات الاعتماد معروضة للمراجعة فقط بواسطة المالك أو الأدمن أو مدير الفرع. لا يمكن
-              لمقدم الطلب اعتماد طلبه بنفسه.
-            </p>
-          )}
-          <div className="inventory-operation-list">
+      {activePanel === 'adjustments' && (
+        <div className="inventory-adjustment-workspace">
+          <section className="inventory-operation-list inventory-adjustment-queue" aria-labelledby="pending-adjustments-title">
             <div className="inventory-panel-header">
               <div>
-                <h3>طلبات تسوية الأرصدة</h3>
-                <p>كل تسوية يدوية تحتاج موافقة مستخدم مخوّل آخر قبل تعديل الرصيد</p>
+                <h3 id="pending-adjustments-title">{t('طلبات التسوية المعلقة')}</h3>
+                <p>{t('الطلبات التي تنتظر مراجعة مستخدم مخوّل للفرع الحالي')}</p>
               </div>
+              <span className="inventory-count-badge">{pendingQuery.data?.total ?? 0}</span>
             </div>
+            {pendingQuery.isPending && <p className="inventory-empty">{t('جارٍ تحميل الطلبات...')}</p>}
+            {pendingQuery.isError && <p className="inventory-error" role="alert">{pendingQuery.error.message}</p>}
+            {(pendingQuery.data?.items ?? []).map((request) => {
+              const isRequester = request.requested_by === authUserId;
+              const delta = Number(request.quantity_delta);
+              return (
+                <article className="inventory-adjustment-queue-card" key={request.id}>
+                  <div className="inventory-adjustment-queue-top">
+                    <div>
+                      <strong>{request.product?.name ?? t('منتج')}{request.variant?.name ? ` — ${request.variant.name}` : ''}</strong>
+                      <small>{request.product?.sku ?? t('بدون كود')} · {formatMoment(request.created_at, locale)}</small>
+                    </div>
+                    <span className={`inventory-adjustment-delta ${delta >= 0 ? 'increase' : 'decrease'}`}>
+                      {delta > 0 ? '+' : ''}{formatQty(delta, locale)}
+                    </span>
+                  </div>
+                  <p className="inventory-adjustment-reason">{request.reason}</p>
+                  <div className="inventory-adjustment-meta">
+                    <span className="inventory-status pending">{t('بانتظار الموافقة')}</span>
+                    {isRequester && <span className="inventory-requester-warning">{t('أنت مقدم الطلب — لا يمكنك اعتماده بنفسك')}</span>}
+                  </div>
+                  {canApprove && !isRequester && (
+                    <div className="inventory-adjustment-review">
+                      <input
+                        aria-label={`${t('ملاحظة مراجعة الطلب')} ${request.id.slice(0, 8)}`}
+                        placeholder={t('ملاحظة المراجع (اختياري)')}
+                        value={reviewNotes[request.id] ?? ''}
+                        onChange={(event) => setReviewNotes((previous) => ({ ...previous, [request.id]: event.target.value }))}
+                      />
+                      <div className="inventory-adjustment-review-actions">
+                        <button type="button" className="inventory-approve-button" onClick={() => reviewAdjustment.mutate({ requestId: request.id, decision: 'approve' })} disabled={reviewAdjustment.isPending}>{t('اعتماد')}</button>
+                        <button type="button" className="inventory-reject-button" onClick={() => reviewAdjustment.mutate({ requestId: request.id, decision: 'reject' })} disabled={reviewAdjustment.isPending}>{t('رفض')}</button>
+                      </div>
+                    </div>
+                  )}
+                  {!canApprove && <p className="inventory-readonly compact">{t('لا تملك صلاحية اعتماد طلبات هذا الفرع.') }</p>}
+                </article>
+              );
+            })}
+            {!pendingQuery.isPending && (pendingQuery.data?.items.length ?? 0) === 0 && (
+              <div className="inventory-adjustment-empty">
+                <ShieldCheck size={25} />
+                <strong>{t('لا توجد طلبات معلقة')}</strong>
+                <span>{t('ستظهر طلبات التسوية هنا بمجرد إرسالها للمراجعة.')}</span>
+              </div>
+            )}
+          </section>
+
+          <section className="inventory-operation-list inventory-adjustment-create">
+            <div className="inventory-panel-header">
+              <div>
+                <h3>{t('إنشاء طلب تسوية')}</h3>
+                <p>{t('أرسل طلبًا لإضافة كمية أو خصمها بعد توضيح السبب')}</p>
+              </div>
+              <div className="inventory-panel-icon"><ClipboardCheck size={19} /></div>
+            </div>
+            {!canManage && <p className="inventory-readonly">{t('تسجيل طلب التسوية متاح للمالك والمدير ومسؤول المخزون.')}</p>}
             {canManage && (
               <form
                 className="inventory-adjustment-request-form"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  const item = stockItems.find(
-                    (candidate) =>
-                      `${candidate.productId}:${candidate.variantId ?? ''}` === adjustmentScope,
-                  );
+                  const item = stockItems.find((candidate) => `${candidate.productId}:${candidate.variantId ?? ''}` === adjustmentScope);
                   const quantity = Number(adjustmentQuantity);
-                  if (
-                    !item ||
-                    !adjustmentReason.trim() ||
-                    !Number.isFinite(quantity) ||
-                    quantity <= 0 ||
-                    !Number.isInteger(quantity * 1000)
-                  ) {
+                  if (!item || !adjustmentReason.trim() || !Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(quantity * 1000)) {
                     setNotice('اختر صنفًا وأدخل كمية صحيحة وسببًا واضحًا للتسوية.');
                     return;
                   }
-                  createAdjustment.mutate({
-                    branchId,
-                    vertical,
-                    productId: item.productId,
-                    variantId: item.variantId,
-                    direction: adjustmentDirection,
-                    quantity,
-                    reason: adjustmentReason.trim(),
-                    idempotencyKey: newKey(),
-                  });
+                  createAdjustment.mutate({ branchId, vertical, productId: item.productId, variantId: item.variantId, direction: adjustmentDirection, quantity, reason: adjustmentReason.trim(), idempotencyKey: newKey() });
                 }}
               >
-                <h4>طلب تسوية رصيد</h4>
-                <p>لن يُعدّل المخزون إلا بعد اعتماد مستخدم آخر مخوّل.</p>
-                <label>
-                  الصنف
-                  <select
-                    required
-                    value={adjustmentScope}
-                    onChange={(event) => setAdjustmentScope(event.target.value)}
-                  >
-                    <option value="">اختر الصنف</option>
-                    {stockItems.map((item) => (
-                      <option
-                        key={`${item.productId}:${item.variantId ?? ''}`}
-                        value={`${item.productId}:${item.variantId ?? ''}`}
-                      >
-                        {item.name} · {formatQty(item.quantityOnHand)}
-                      </option>
-                    ))}
+                <label>{t('الصنف')}
+                  <select required value={adjustmentScope} onChange={(event) => setAdjustmentScope(event.target.value)}>
+                    <option value="">{t('اختر الصنف')}</option>
+                    {stockItems.map((item) => <option key={`${item.productId}:${item.variantId ?? ''}`} value={`${item.productId}:${item.variantId ?? ''}`}>{item.name} · {t('المتاح')} {formatQty(item.quantityOnHand, locale)} {item.unitCode}</option>)}
                   </select>
                 </label>
-                <label>
-                  نوع التسوية
-                  <select
-                    value={adjustmentDirection}
-                    onChange={(event) => setAdjustmentDirection(event.target.value as 'in' | 'out')}
-                  >
-                    <option value="in">إضافة</option>
-                    <option value="out">خصم</option>
-                  </select>
+                <div className="inventory-adjustment-form-grid">
+                  <label>{t('نوع التسوية')}
+                    <select value={adjustmentDirection} onChange={(event) => setAdjustmentDirection(event.target.value as 'in' | 'out')}>
+                      <option value="in">{t('إضافة للمخزون')}</option><option value="out">{t('خصم من المخزون')}</option>
+                    </select>
+                  </label>
+                  <label>{t('الكمية')}
+                    <input type="number" min="0.001" step="0.001" value={adjustmentQuantity} onChange={(event) => setAdjustmentQuantity(event.target.value)} required dir="ltr" />
+                  </label>
+                </div>
+                <label>{t('سبب التسوية')}
+                  <textarea value={adjustmentReason} onChange={(event) => setAdjustmentReason(event.target.value)} minLength={3} maxLength={500} required placeholder={t('اكتب سببًا واضحًا للتسوية...')} rows={3} />
                 </label>
-                <label>
-                  الكمية
-                  <input
-                    type="number"
-                    min="0.001"
-                    step="0.001"
-                    value={adjustmentQuantity}
-                    onChange={(event) => setAdjustmentQuantity(event.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  سبب التسوية
-                  <input
-                    value={adjustmentReason}
-                    onChange={(event) => setAdjustmentReason(event.target.value)}
-                    minLength={3}
-                    maxLength={500}
-                    required
-                    placeholder="اذكر سبب طلب التسوية"
-                  />
-                </label>
-                <button
-                  className="inventory-primary-button"
-                  type="submit"
-                  disabled={createAdjustment.isPending || !branchId}
-                >
-                  {createAdjustment.isPending ? 'جارٍ إرسال الطلب...' : 'إرسال طلب التسوية'}
-                </button>
+                <div className="inventory-adjustment-policy"><ShieldCheck size={16} /><span>{t('لن يتغير الرصيد إلا بعد اعتماد الطلب من مستخدم مخوّل، ولا يمكن لمقدم الطلب اعتماد طلبه بنفسه.')}</span></div>
+                <button className="inventory-primary-button" type="submit" disabled={createAdjustment.isPending || !branchId || !stockItems.length}>{createAdjustment.isPending ? t('جارٍ إرسال الطلب...') : t('إرسال طلب التسوية')}</button>
               </form>
             )}
-            {pendingQuery.isPending && <p className="inventory-empty">جارٍ تحميل الطلبات...</p>}
-            {(pendingQuery.data?.items ?? []).map((request) => (
-              <div className="inventory-approval-card" key={request.id}>
-                <div>
-                  <strong>
-                    {request.product?.name ?? 'منتج'}
-                    {request.variant?.name ? ` — ${request.variant.name}` : ''}
-                  </strong>
-                  <span>
-                    {formatQty(request.quantity_delta)} · {request.reason}
-                  </span>
-                  <small>{formatMoment(request.created_at)}</small>
-                </div>
-                {canApprove && (
-                  <div className="inventory-approval-actions">
-                    <input
-                      placeholder="ملاحظة المراجع (اختياري)"
-                      value={reviewNotes[request.id] ?? ''}
-                      onChange={(event) =>
-                        setReviewNotes((previous) => ({
-                          ...previous,
-                          [request.id]: event.target.value,
-                        }))
-                      }
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        reviewAdjustment.mutate({ requestId: request.id, decision: 'approve' })
-                      }
-                      disabled={reviewAdjustment.isPending}
-                    >
-                      اعتماد
-                    </button>
-                    <button
-                      type="button"
-                      className="danger"
-                      onClick={() =>
-                        reviewAdjustment.mutate({ requestId: request.id, decision: 'reject' })
-                      }
-                      disabled={reviewAdjustment.isPending}
-                    >
-                      رفض
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-            {!pendingQuery.isPending && (pendingQuery.data?.items.length ?? 0) === 0 && (
-              <p className="inventory-empty">لا توجد طلبات تسوية معلقة.</p>
-            )}
-          </div>
+          </section>
+        </div>
+      )}
 
+      {activePanel === 'approvals' && (
+        <div className="inventory-operation-content">
+          {!canApprove && <p className="inventory-readonly">{t('جلسات الجرد معروضة للمراجعة. الاعتماد متاح للمستخدمين المخوّلين على الفرع.')}</p>}
           <div className="inventory-operation-list">
-            <div className="inventory-panel-header">
-              <div>
-                <h3>جلسات الجرد المرسلة</h3>
-                <p>اعتماد الجرد ينفذ كل فروقات الرصيد داخل معاملة واحدة</p>
-              </div>
-            </div>
+            <div className="inventory-panel-header"><div><h3>{t('جلسات الجرد المرسلة')}</h3><p>{t('اعتماد الجرد ينفذ كل فروقات الرصيد داخل معاملة واحدة')}</p></div></div>
             {submittedCounts.map((session) => (
               <div className="inventory-approval-card" key={session.id}>
-                <div>
-                  <strong>جلسة {session.id.slice(0, 8)}</strong>
-                  <span>
-                    {session.countedLineCount} بند · {session.lineCount} إجمالي البنود
-                  </span>
-                  <small>{formatMoment(session.submitted_at ?? session.created_at)}</small>
-                </div>
+                <div><strong>{t('جلسة')} {session.id.slice(0, 8)}</strong><span>{session.countedLineCount} {t('بند')} · {session.lineCount} {t('إجمالي البنود')}</span><small>{formatMoment(session.submitted_at ?? session.created_at, locale)}</small></div>
                 {canApprove && (
                   <div className="inventory-approval-actions">
-                    <input
-                      placeholder="ملاحظة المراجع (اختياري)"
-                      value={reviewNotes[session.id] ?? ''}
-                      onChange={(event) =>
-                        setReviewNotes((previous) => ({
-                          ...previous,
-                          [session.id]: event.target.value,
-                        }))
-                      }
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        reviewCount.mutate({ sessionId: session.id, decision: 'approve' })
-                      }
-                      disabled={reviewCount.isPending}
-                    >
-                      اعتماد وتسوية
-                    </button>
-                    <button
-                      type="button"
-                      className="danger"
-                      onClick={() =>
-                        reviewCount.mutate({ sessionId: session.id, decision: 'reject' })
-                      }
-                      disabled={reviewCount.isPending}
-                    >
-                      رفض
-                    </button>
+                    <input placeholder={t('ملاحظة المراجع (اختياري)')} value={reviewNotes[session.id] ?? ''} onChange={(event) => setReviewNotes((previous) => ({ ...previous, [session.id]: event.target.value }))} />
+                    <div className="inventory-adjustment-review-actions">
+                      <button type="button" className="inventory-approve-button" onClick={() => reviewCount.mutate({ sessionId: session.id, decision: 'approve' })} disabled={reviewCount.isPending}>{t('اعتماد وتسوية')}</button>
+                      <button type="button" className="inventory-reject-button" onClick={() => reviewCount.mutate({ sessionId: session.id, decision: 'reject' })} disabled={reviewCount.isPending}>{t('رفض')}</button>
+                    </div>
                   </div>
                 )}
               </div>
             ))}
-            {submittedCounts.length === 0 && (
-              <p className="inventory-empty">لا توجد جلسات جرد بانتظار المراجعة.</p>
-            )}
+            {submittedCounts.length === 0 && <p className="inventory-empty">{t('لا توجد جلسات جرد بانتظار المراجعة.')}</p>}
           </div>
         </div>
       )}
@@ -1039,25 +1012,42 @@ export function InventoryOperations({
         <div className="inventory-operation-list">
           <div className="inventory-panel-header">
             <div>
-              <h3>سجل التدقيق</h3>
-              <p>أحداث التحويلات والجرد واعتماد التسويات لهذا الفرع</p>
+              <h3>{t('سجل التدقيق')}</h3>
+              <p>{t('أحداث التحويلات والجرد واعتماد التسويات لهذا الفرع')}</p>
             </div>
           </div>
-          {auditQuery.isPending && <p className="inventory-empty">جارٍ تحميل سجل التدقيق...</p>}
-          {(auditQuery.data?.items ?? []).map((event) => (
-            <div className="inventory-operation-row" key={event.id}>
-              <div>
-                <strong>{event.action}</strong>
-                <span>
-                  {event.entity_type} · {event.entity_id.slice(0, 8)}
-                </span>
-                <small>{formatMoment(event.created_at)}</small>
-              </div>
-              <code>{JSON.stringify(event.metadata)}</code>
-            </div>
-          ))}
+          {auditQuery.isPending && <p className="inventory-empty">{t('جارٍ تحميل سجل التدقيق...')}</p>}
+          {(auditQuery.data?.items ?? []).map((event) => {
+            const entries = Object.entries(event.metadata ?? {});
+            return (
+              <article className="inventory-audit-card" key={event.id}>
+                <div className="inventory-audit-heading">
+                  <div>
+                    <strong>{t(auditActionLabel(event.action))}</strong>
+                    <span>
+                      {t(auditEntityLabels[event.entity_type] ?? event.entity_type)}
+                      {' · '}{t('مرجع')} {event.entity_id.slice(0, 8)}
+                    </span>
+                  </div>
+                  <time dateTime={event.created_at}>{formatMoment(event.created_at, locale)}</time>
+                </div>
+                {entries.length > 0 ? (
+                  <dl className="inventory-audit-details">
+                    {entries.map(([key, value]) => (
+                      <div key={key} className="inventory-audit-detail">
+                        <dt>{t(auditMetadataLabels[key] ?? key.replaceAll('_', ' '))}</dt>
+                        <dd>{auditValueLabel(value, locale)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="inventory-empty">{t('لا توجد تفاصيل إضافية لهذه العملية.')}</p>
+                )}
+              </article>
+            );
+          })}
           {!auditQuery.isPending && (auditQuery.data?.items.length ?? 0) === 0 && (
-            <p className="inventory-empty">لا توجد أحداث تدقيق لهذا الفرع.</p>
+            <p className="inventory-empty">{t('لا توجد أحداث تدقيق لهذا الفرع.')}</p>
           )}
         </div>
       )}

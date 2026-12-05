@@ -1,6 +1,4 @@
--- Reconcile the source migration history with the already-applied production fix.
--- Positive deltas may create a scope balance. Negative deltas must UPDATE an existing
--- row only, otherwise a missing balance could become a negative row before a constraint fails.
+
 create or replace function private.apply_inventory_movement_to_balance()
 returns trigger
 language plpgsql
@@ -11,9 +9,11 @@ declare
   v_quantity numeric(18, 3);
   v_previous_ledger_write text := pg_catalog.current_setting('app.inventory_ledger_write', true);
 begin
+  -- Allow only this private ledger trigger to maintain on-hand quantities.
   perform pg_catalog.set_config('app.inventory_ledger_write', 'on', true);
 
   if new.quantity_delta > 0 then
+    -- Positive movements can safely create a balance row when one does not exist.
     insert into public.inventory_stock_balances as current_balance (
       tenant_id,
       branch_id,
@@ -43,6 +43,9 @@ begin
       updated_at = pg_catalog.now()
     returning quantity_on_hand into v_quantity;
   else
+    -- Negative movements must UPDATE an existing row. Inserting the negative
+    -- delta first would violate the balance CHECK constraint before ON CONFLICT
+    -- can apply it to the existing positive balance.
     update public.inventory_stock_balances as current_balance
     set
       quantity_on_hand = current_balance.quantity_on_hand + new.quantity_delta,
@@ -62,9 +65,13 @@ begin
       using errcode = '23514';
   end if;
 
-  perform pg_catalog.set_config('app.inventory_ledger_write', coalesce(v_previous_ledger_write, ''), true);
+  perform pg_catalog.set_config(
+    'app.inventory_ledger_write',
+    coalesce(v_previous_ledger_write, ''),
+    true
+  );
+
   return new;
 end;
 $$;
-
-revoke all on function private.apply_inventory_movement_to_balance() from public, anon, authenticated;
+;

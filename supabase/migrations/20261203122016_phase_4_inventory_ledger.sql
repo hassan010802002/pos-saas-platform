@@ -1,5 +1,4 @@
 begin;
-
 -- Phase 4: append-only inventory ledger and transactionally maintained branch balances.
 -- All writes are tenant/branch scoped and use the caller's JWT; no service-role client is involved.
 
@@ -44,10 +43,8 @@ as $$
         )
     );
 $$;
-
 revoke all on function private.can_manage_inventory_branch(uuid, uuid) from public, anon;
 grant execute on function private.can_manage_inventory_branch(uuid, uuid) to authenticated;
-
 create table public.inventory_stock_movements (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
@@ -86,7 +83,6 @@ create table public.inventory_stock_movements (
   constraint inventory_stock_movements_idempotency_unique
     unique (tenant_id, idempotency_key)
 );
-
 create table public.inventory_stock_balances (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
@@ -112,7 +108,6 @@ create table public.inventory_stock_balances (
   constraint inventory_stock_balances_scope_unique
     unique nulls not distinct (tenant_id, branch_id, product_id, variant_id)
 );
-
 create unique index inventory_stock_movements_product_opening_once_idx
   on public.inventory_stock_movements (tenant_id, branch_id, product_id)
   where movement_type = 'opening_balance' and variant_id is null;
@@ -122,7 +117,6 @@ create unique index inventory_stock_movements_variant_opening_once_idx
 create index catalog_products_inventory_lookup_idx
   on public.catalog_products (tenant_id, vertical, name, id)
   where track_inventory = true and is_active = true;
-
 create index inventory_stock_movements_tenant_branch_created_idx
   on public.inventory_stock_movements (tenant_id, branch_id, created_at desc, id desc);
 create index inventory_stock_movements_tenant_product_created_idx
@@ -135,16 +129,13 @@ create index inventory_stock_balances_branch_vertical_product_idx
 create index inventory_stock_balances_low_stock_idx
   on public.inventory_stock_balances (tenant_id, branch_id, vertical, reorder_level, quantity_on_hand)
   where reorder_level > 0;
-
 alter table public.inventory_stock_movements enable row level security;
 alter table public.inventory_stock_balances enable row level security;
-
 revoke all on table public.inventory_stock_movements from public, anon, authenticated;
 revoke all on table public.inventory_stock_balances from public, anon, authenticated;
 grant select, insert on table public.inventory_stock_movements to authenticated;
 grant select on table public.inventory_stock_balances to authenticated;
 grant update (reorder_level) on table public.inventory_stock_balances to authenticated;
-
 create policy inventory_stock_movements_select_branch_member
   on public.inventory_stock_movements
   for select to authenticated
@@ -153,7 +144,6 @@ create policy inventory_stock_movements_select_branch_member
     and private.can_access_branch(tenant_id, branch_id)
     and private.tenant_supports_vertical(tenant_id, vertical)
   );
-
 create policy inventory_stock_movements_insert_inventory_manager
   on public.inventory_stock_movements
   for insert to authenticated
@@ -161,7 +151,6 @@ create policy inventory_stock_movements_insert_inventory_manager
     private.can_manage_inventory_branch(tenant_id, branch_id)
     and private.tenant_supports_vertical(tenant_id, vertical)
   );
-
 create policy inventory_stock_balances_select_branch_member
   on public.inventory_stock_balances
   for select to authenticated
@@ -170,7 +159,6 @@ create policy inventory_stock_balances_select_branch_member
     and private.can_access_branch(tenant_id, branch_id)
     and private.tenant_supports_vertical(tenant_id, vertical)
   );
-
 create policy inventory_stock_balances_update_reorder_level
   on public.inventory_stock_balances
   for update to authenticated
@@ -182,7 +170,6 @@ create policy inventory_stock_balances_update_reorder_level
     private.can_manage_inventory_branch(tenant_id, branch_id)
     and private.tenant_supports_vertical(tenant_id, vertical)
   );
-
 create or replace function private.validate_inventory_movement()
 returns trigger
 language plpgsql
@@ -229,7 +216,6 @@ begin
   return new;
 end;
 $$;
-
 create or replace function private.apply_inventory_movement_to_balance()
 returns trigger
 language plpgsql
@@ -284,8 +270,6 @@ begin
   return new;
 end;
 $$;
-
-
 create or replace function private.guard_inventory_balance_update()
 returns trigger
 language plpgsql
@@ -312,9 +296,7 @@ begin
   return new;
 end;
 $$;
-
 revoke all on function private.guard_inventory_balance_update() from public, anon, authenticated;
-
 create or replace function private.reject_inventory_movement_mutation()
 returns trigger
 language plpgsql
@@ -326,25 +308,19 @@ begin
   return old;
 end;
 $$;
-
 revoke all on function private.validate_inventory_movement() from public, anon, authenticated;
 revoke all on function private.apply_inventory_movement_to_balance() from public, anon, authenticated;
 revoke all on function private.reject_inventory_movement_mutation() from public, anon, authenticated;
-
 create trigger inventory_stock_movements_validate_insert
   before insert on public.inventory_stock_movements
   for each row execute function private.validate_inventory_movement();
-
 create trigger inventory_stock_movements_apply_balance
   after insert on public.inventory_stock_movements
   for each row execute function private.apply_inventory_movement_to_balance();
-
 create trigger inventory_stock_movements_immutable
   before update or delete on public.inventory_stock_movements
   for each row execute function private.reject_inventory_movement_mutation();
-
 create trigger inventory_stock_balances_guard_update
   before update on public.inventory_stock_balances
   for each row execute function private.guard_inventory_balance_update();
-
 commit;

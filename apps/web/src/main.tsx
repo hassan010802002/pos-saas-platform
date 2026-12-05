@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './features/auth/auth-context';
 import { AuthGate } from './features/auth/auth-gate';
+import { LocaleProvider } from './lib/locale';
 import './styles.css';
 import './features/auth/auth.css';
 
@@ -21,9 +22,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AuthProvider>
-          <AuthGate />
-        </AuthProvider>
+        <LocaleProvider>
+          <AuthProvider>
+            <AuthGate />
+          </AuthProvider>
+        </LocaleProvider>
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>,

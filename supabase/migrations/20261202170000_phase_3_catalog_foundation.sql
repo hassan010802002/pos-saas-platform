@@ -4,10 +4,8 @@
 -- are performed with the caller's verified Supabase JWT.
 
 begin;
-
 create extension if not exists pg_trgm with schema extensions;
 create extension if not exists btree_gist with schema extensions;
-
 create table public.catalog_categories (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
@@ -27,7 +25,6 @@ create table public.catalog_categories (
     on delete restrict,
   constraint catalog_categories_tenant_vertical_slug_unique unique (tenant_id, vertical, slug)
 );
-
 create table public.catalog_products (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
@@ -46,7 +43,6 @@ create table public.catalog_products (
   constraint catalog_products_sku_format check (sku is null or length(btrim(sku)) between 1 and 80),
   constraint catalog_products_barcode_format check (barcode is null or length(btrim(barcode)) between 1 and 80)
 );
-
 create unique index catalog_products_tenant_sku_unique_idx
   on public.catalog_products (tenant_id, upper(btrim(sku)))
   where sku is not null;
@@ -63,12 +59,10 @@ create index catalog_categories_parent_fk_idx
   where parent_id is not null;
 create index catalog_categories_name_trgm_idx
   on public.catalog_categories using gin (name extensions.gin_trgm_ops);
-
 create index catalog_products_tenant_vertical_active_created_idx
   on public.catalog_products (tenant_id, vertical, is_active, created_at desc, id desc);
 create index catalog_products_name_trgm_idx
   on public.catalog_products using gin (name extensions.gin_trgm_ops);
-
 create table public.catalog_product_categories (
   tenant_id uuid not null,
   vertical public.business_vertical not null,
@@ -89,7 +83,6 @@ create index catalog_product_categories_product_fk_idx
   on public.catalog_product_categories (product_id, tenant_id, vertical);
 create index catalog_product_categories_category_fk_idx
   on public.catalog_product_categories (category_id, tenant_id, vertical);
-
 create table public.catalog_product_variants (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
@@ -119,7 +112,6 @@ create index catalog_product_variants_product_active_sort_idx
   on public.catalog_product_variants (tenant_id, product_id, is_active, sort_order, id);
 create index catalog_product_variants_product_fk_idx
   on public.catalog_product_variants (product_id, tenant_id);
-
 create table public.catalog_modifier_groups (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
@@ -141,7 +133,6 @@ create unique index catalog_modifier_groups_product_name_unique_idx
   on public.catalog_modifier_groups (tenant_id, product_id, lower(btrim(name)));
 create index catalog_modifier_groups_product_fk_idx
   on public.catalog_modifier_groups (product_id, tenant_id);
-
 create table public.catalog_modifier_options (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
@@ -161,7 +152,6 @@ create unique index catalog_modifier_options_group_name_unique_idx
   on public.catalog_modifier_options (tenant_id, group_id, lower(btrim(name)));
 create index catalog_modifier_options_group_fk_idx
   on public.catalog_modifier_options (group_id, tenant_id);
-
 create table public.catalog_prices (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
@@ -211,7 +201,6 @@ create index catalog_prices_product_fk_idx
 create index catalog_prices_variant_fk_idx
   on public.catalog_prices (variant_id, tenant_id, product_id)
   where variant_id is not null;
-
 create table public.catalog_branch_availability (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,
@@ -244,7 +233,6 @@ create index catalog_branch_availability_product_fk_idx
 create index catalog_branch_availability_variant_fk_idx
   on public.catalog_branch_availability (variant_id, tenant_id, product_id)
   where variant_id is not null;
-
 -- Private authorization helpers. They use a fixed search_path and derive identity
 -- exclusively from auth.uid(); no browser-supplied user id is accepted.
 create or replace function private.tenant_supports_vertical(
@@ -265,7 +253,6 @@ as $$
       and p_vertical = any(t.enabled_verticals)
   );
 $$;
-
 create or replace function private.can_manage_catalog(p_tenant_id uuid)
 returns boolean
 language sql
@@ -284,7 +271,6 @@ as $$
       and t.status in ('trialing', 'active')
   );
 $$;
-
 create or replace function private.can_manage_catalog_branch(
   p_tenant_id uuid,
   p_branch_id uuid
@@ -330,7 +316,6 @@ as $$
       )
     );
 $$;
-
 create or replace function private.set_updated_at()
 returns trigger
 language plpgsql
@@ -341,7 +326,6 @@ begin
   return new;
 end;
 $$;
-
 -- Tenant ownership is immutable after insert. A user who belongs to two tenants
 -- must not be able to re-parent an existing catalog row by updating tenant_id.
 create or replace function private.prevent_catalog_tenant_change()
@@ -358,7 +342,6 @@ begin
   return new;
 end;
 $$;
-
 -- Prevent self-parenting and ancestor cycles in the category hierarchy.
 create or replace function private.prevent_catalog_category_cycle()
 returns trigger
@@ -411,7 +394,6 @@ begin
   return new;
 end;
 $$;
-
 create or replace function private.prevent_archiving_catalog_category_with_active_children()
 returns trigger
 language plpgsql
@@ -432,7 +414,6 @@ begin
   return new;
 end;
 $$;
-
 -- Product-level and variant-level identifiers share one tenant namespace.
 -- Advisory transaction locks serialize cross-table checks so concurrent inserts
 -- cannot register the same SKU/barcode on a product and a variant at the same time.
@@ -498,21 +479,18 @@ begin
   return new;
 end;
 $$;
-
 create trigger catalog_products_identifier_uniqueness
   before insert or update of sku, barcode, tenant_id on public.catalog_products
   for each row execute function private.enforce_catalog_identifier_uniqueness();
 create trigger catalog_product_variants_identifier_uniqueness
   before insert or update of sku, barcode, tenant_id on public.catalog_product_variants
   for each row execute function private.enforce_catalog_identifier_uniqueness();
-
 create trigger catalog_categories_prevent_cycle
   before insert or update of parent_id, tenant_id, vertical on public.catalog_categories
   for each row execute function private.prevent_catalog_category_cycle();
 create trigger catalog_categories_prevent_archiving_parent
   before update of is_active on public.catalog_categories
   for each row execute function private.prevent_archiving_catalog_category_with_active_children();
-
 create trigger catalog_categories_tenant_immutable
   before update of tenant_id on public.catalog_categories
   for each row execute function private.prevent_catalog_tenant_change();
@@ -558,7 +536,6 @@ create trigger catalog_prices_set_updated_at
 create trigger catalog_branch_availability_set_updated_at
   before update on public.catalog_branch_availability
   for each row execute function private.set_updated_at();
-
 alter table public.catalog_categories enable row level security;
 alter table public.catalog_products enable row level security;
 alter table public.catalog_product_categories enable row level security;
@@ -567,7 +544,6 @@ alter table public.catalog_modifier_groups enable row level security;
 alter table public.catalog_modifier_options enable row level security;
 alter table public.catalog_prices enable row level security;
 alter table public.catalog_branch_availability enable row level security;
-
 create policy catalog_categories_select_member
   on public.catalog_categories for select to authenticated
   using (
@@ -862,7 +838,6 @@ begin
   return v_product;
 end;
 $$;
-
 -- New public-schema tables are explicitly granted; RLS decides which rows and
 -- operations each authenticated caller may use. Anonymous access is not allowed.
 revoke all on public.catalog_categories, public.catalog_products,
@@ -870,13 +845,11 @@ revoke all on public.catalog_categories, public.catalog_products,
   public.catalog_modifier_groups, public.catalog_modifier_options,
   public.catalog_prices, public.catalog_branch_availability
   from public, anon, authenticated;
-
 grant select, insert, update on public.catalog_categories,
   public.catalog_products, public.catalog_product_variants,
   public.catalog_modifier_groups, public.catalog_modifier_options,
   public.catalog_prices, public.catalog_branch_availability to authenticated;
 grant select, insert on public.catalog_product_categories to authenticated;
-
 revoke all on function public.create_catalog_product_with_categories(
   uuid, public.business_vertical, text, text, text, text, text, boolean, uuid[]
 ) from public, anon, authenticated;
@@ -905,5 +878,4 @@ grant execute on function private.can_manage_catalog(uuid)
   to authenticated;
 grant execute on function private.can_manage_catalog_branch(uuid, uuid)
   to authenticated;
-
 commit;

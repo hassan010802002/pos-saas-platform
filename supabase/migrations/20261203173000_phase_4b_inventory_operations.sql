@@ -1,5 +1,4 @@
 begin;
-
 -- Phase 4B: audited transfers, approval-controlled adjustments, and cycle counts.
 -- All quantities are posted through the existing append-only stock ledger.
 
@@ -33,12 +32,10 @@ create table if not exists public.inventory_stock_transfers (
   constraint inventory_stock_transfers_variant_product_scope_fk
     foreign key (variant_id, tenant_id, product_id) references public.catalog_product_variants(id, tenant_id, product_id) on delete restrict
 );
-
 create index if not exists inventory_stock_transfers_source_created_idx
   on public.inventory_stock_transfers (tenant_id, from_branch_id, created_at desc, id desc);
 create index if not exists inventory_stock_transfers_destination_created_idx
   on public.inventory_stock_transfers (tenant_id, to_branch_id, created_at desc, id desc);
-
 create table if not exists public.inventory_count_sessions (
   id uuid primary key default pg_catalog.gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete restrict,
@@ -65,12 +62,10 @@ create table if not exists public.inventory_count_sessions (
   constraint inventory_count_sessions_branch_scope_fk
     foreign key (branch_id, tenant_id) references public.branches(id, tenant_id) on delete restrict
 );
-
 create index if not exists inventory_count_sessions_branch_created_idx
   on public.inventory_count_sessions (tenant_id, branch_id, created_at desc, id desc);
 create index if not exists inventory_count_sessions_status_idx
   on public.inventory_count_sessions (tenant_id, branch_id, status, created_at desc);
-
 create table if not exists public.inventory_count_lines (
   id uuid primary key default pg_catalog.gen_random_uuid(),
   tenant_id uuid not null,
@@ -96,10 +91,8 @@ create table if not exists public.inventory_count_lines (
     foreign key (variant_id, tenant_id, product_id) references public.catalog_product_variants(id, tenant_id, product_id) on delete restrict,
   constraint inventory_count_lines_scope_unique unique nulls not distinct (session_id, product_id, variant_id)
 );
-
 create index if not exists inventory_count_lines_session_idx
   on public.inventory_count_lines (tenant_id, session_id, product_id);
-
 create table if not exists public.inventory_adjustment_requests (
   id uuid primary key default pg_catalog.gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete restrict,
@@ -130,10 +123,8 @@ create table if not exists public.inventory_adjustment_requests (
   constraint inventory_adjustment_requests_variant_product_scope_fk
     foreign key (variant_id, tenant_id, product_id) references public.catalog_product_variants(id, tenant_id, product_id) on delete restrict
 );
-
 create index if not exists inventory_adjustment_requests_branch_status_idx
   on public.inventory_adjustment_requests (tenant_id, branch_id, status, created_at desc);
-
 create table if not exists public.inventory_audit_events (
   id uuid primary key default pg_catalog.gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete restrict,
@@ -151,32 +142,26 @@ create table if not exists public.inventory_audit_events (
   constraint inventory_audit_events_branch_scope_fk
     foreign key (branch_id, tenant_id) references public.branches(id, tenant_id) on delete restrict
 );
-
 create index if not exists inventory_audit_events_branch_created_idx
   on public.inventory_audit_events (tenant_id, branch_id, created_at desc, id desc);
 create index if not exists inventory_audit_events_entity_idx
   on public.inventory_audit_events (tenant_id, entity_type, entity_id, created_at desc);
-
 alter table public.inventory_stock_movements
   add column if not exists transfer_id uuid,
   add column if not exists count_session_id uuid;
-
 alter table public.inventory_stock_transfers
   add constraint inventory_stock_transfers_source_movement_fk
     foreign key (source_movement_id) references public.inventory_stock_movements(id) on delete restrict,
   add constraint inventory_stock_transfers_destination_movement_fk
     foreign key (destination_movement_id) references public.inventory_stock_movements(id) on delete restrict;
-
 alter table public.inventory_stock_movements
   add constraint inventory_stock_movements_transfer_fk
     foreign key (transfer_id) references public.inventory_stock_transfers(id) on delete restrict,
   add constraint inventory_stock_movements_count_session_fk
     foreign key (count_session_id) references public.inventory_count_sessions(id) on delete restrict;
-
 alter table public.inventory_stock_movements
   drop constraint if exists inventory_stock_movements_type_check,
   drop constraint if exists inventory_stock_movements_sign_check;
-
 alter table public.inventory_stock_movements
   add constraint inventory_stock_movements_type_check check (
     movement_type = any (array[
@@ -188,12 +173,10 @@ alter table public.inventory_stock_movements
     ((movement_type = any (array['opening_balance', 'receipt', 'return', 'adjustment_in', 'transfer_in']::text[])) and quantity_delta > 0)
     or ((movement_type = any (array['adjustment_out', 'waste', 'transfer_out']::text[])) and quantity_delta < 0)
   );
-
 create index if not exists inventory_stock_movements_transfer_idx
   on public.inventory_stock_movements (tenant_id, transfer_id) where transfer_id is not null;
 create index if not exists inventory_stock_movements_count_session_idx
   on public.inventory_stock_movements (tenant_id, count_session_id) where count_session_id is not null;
-
 create or replace function private.can_approve_inventory_branch(p_tenant_id uuid, p_branch_id uuid)
 returns boolean
 language sql
@@ -230,7 +213,6 @@ as $$
 $$;
 revoke all on function private.can_approve_inventory_branch(uuid, uuid) from public, anon, authenticated;
 grant execute on function private.can_approve_inventory_branch(uuid, uuid) to authenticated;
-
 -- A stable per-scope advisory lock serializes all movement writers, including empty balances.
 create or replace function private.inventory_balance_lock_key(
   p_tenant_id uuid, p_branch_id uuid, p_product_id uuid, p_variant_id uuid
@@ -246,7 +228,6 @@ as $$
   );
 $$;
 revoke all on function private.inventory_balance_lock_key(uuid, uuid, uuid, uuid) from public, anon, authenticated;
-
 -- Keep the live 4A negative-movement fix and serialize writers per stock scope.
 create or replace function private.apply_inventory_movement_to_balance()
 returns trigger
@@ -298,7 +279,6 @@ begin
   return new;
 end;
 $$;
-
 create or replace function private.guard_inventory_phase4b_movement()
 returns trigger
 language plpgsql
@@ -347,11 +327,9 @@ begin
 end;
 $$;
 revoke all on function private.guard_inventory_phase4b_movement() from public, anon, authenticated;
-
 create trigger inventory_stock_movements_guard_phase4b
   before insert on public.inventory_stock_movements
   for each row execute function private.guard_inventory_phase4b_movement();
-
 create or replace function private.reject_inventory_audit_mutation()
 returns trigger
 language plpgsql
@@ -367,13 +345,11 @@ revoke all on function private.reject_inventory_audit_mutation() from public, an
 create trigger inventory_audit_events_immutable
   before update or delete on public.inventory_audit_events
   for each row execute function private.reject_inventory_audit_mutation();
-
 alter table public.inventory_stock_transfers enable row level security;
 alter table public.inventory_count_sessions enable row level security;
 alter table public.inventory_count_lines enable row level security;
 alter table public.inventory_adjustment_requests enable row level security;
 alter table public.inventory_audit_events enable row level security;
-
 create policy inventory_stock_transfers_select_branch_member
   on public.inventory_stock_transfers for select to authenticated
   using (
@@ -381,7 +357,6 @@ create policy inventory_stock_transfers_select_branch_member
     and private.tenant_supports_vertical(tenant_id, vertical)
     and (private.can_access_branch(tenant_id, from_branch_id) or private.can_access_branch(tenant_id, to_branch_id))
   );
-
 create policy inventory_count_sessions_select_branch_member
   on public.inventory_count_sessions for select to authenticated
   using (
@@ -389,7 +364,6 @@ create policy inventory_count_sessions_select_branch_member
     and private.can_access_branch(tenant_id, branch_id)
     and private.tenant_supports_vertical(tenant_id, vertical)
   );
-
 create policy inventory_count_lines_select_branch_member
   on public.inventory_count_lines for select to authenticated
   using (
@@ -400,7 +374,6 @@ create policy inventory_count_lines_select_branch_member
         and private.can_access_branch(s.tenant_id, s.branch_id)
     )
   );
-
 create policy inventory_adjustment_requests_select_branch_member
   on public.inventory_adjustment_requests for select to authenticated
   using (
@@ -408,29 +381,24 @@ create policy inventory_adjustment_requests_select_branch_member
     and private.can_access_branch(tenant_id, branch_id)
     and private.tenant_supports_vertical(tenant_id, vertical)
   );
-
 create policy inventory_audit_events_select_branch_member
   on public.inventory_audit_events for select to authenticated
   using (
     private.has_active_tenant_membership(tenant_id)
     and private.can_access_branch(tenant_id, branch_id)
   );
-
 revoke all on table public.inventory_stock_transfers,
   public.inventory_count_sessions,
   public.inventory_count_lines,
   public.inventory_adjustment_requests,
   public.inventory_audit_events from anon, authenticated;
-
 grant select on table public.inventory_stock_transfers,
   public.inventory_count_sessions,
   public.inventory_count_lines,
   public.inventory_adjustment_requests,
   public.inventory_audit_events to authenticated;
-
 revoke insert, update, delete on table public.inventory_stock_movements from authenticated;
 grant select, insert on table public.inventory_stock_movements to authenticated;
-
 -- Creates a transfer document and its two ledger rows in one database transaction.
 create or replace function public.create_inventory_stock_transfer(
   p_tenant_id uuid,
@@ -557,7 +525,6 @@ begin
   return pg_catalog.to_jsonb(v_transfer) || pg_catalog.jsonb_build_object('replayed', false);
 end;
 $$;
-
 -- Manual adjustments are requests until a different authorized user approves them.
 create or replace function public.request_inventory_adjustment(
   p_tenant_id uuid,
@@ -631,7 +598,6 @@ begin
   return pg_catalog.to_jsonb(v_request) || pg_catalog.jsonb_build_object('replayed', false);
 end;
 $$;
-
 create or replace function public.review_inventory_adjustment(
   p_request_id uuid,
   p_decision text,
@@ -690,7 +656,6 @@ begin
   return pg_catalog.to_jsonb(v_request) || pg_catalog.jsonb_build_object('replayed', false);
 end;
 $$;
-
 create or replace function public.create_inventory_count_session(
   p_tenant_id uuid,
   p_branch_id uuid,
@@ -760,7 +725,6 @@ begin
   return pg_catalog.to_jsonb(v_session) || pg_catalog.jsonb_build_object('line_count', v_line_count, 'replayed', false);
 end;
 $$;
-
 create or replace function public.set_inventory_count_line(
   p_session_id uuid,
   p_line_id uuid,
@@ -802,7 +766,6 @@ begin
   return pg_catalog.to_jsonb(v_line);
 end;
 $$;
-
 create or replace function public.submit_inventory_count_session(p_session_id uuid)
 returns jsonb
 language plpgsql
@@ -837,7 +800,6 @@ begin
   return pg_catalog.to_jsonb(v_session) || pg_catalog.jsonb_build_object('replayed', false);
 end;
 $$;
-
 create or replace function public.review_inventory_count_session(
   p_session_id uuid,
   p_decision text,
@@ -980,7 +942,6 @@ begin
   return pg_catalog.to_jsonb(v_session) || pg_catalog.jsonb_build_object('replayed', false);
 end;
 $$;
-
 -- Every public SECURITY DEFINER RPC is a narrow, authenticated business operation.
 revoke all on function public.create_inventory_stock_transfer(uuid, uuid, uuid, public.business_vertical, uuid, uuid, numeric, uuid, text) from public, anon;
 revoke all on function public.request_inventory_adjustment(uuid, uuid, public.business_vertical, uuid, uuid, numeric, text, uuid) from public, anon;
@@ -989,7 +950,6 @@ revoke all on function public.create_inventory_count_session(uuid, uuid, public.
 revoke all on function public.set_inventory_count_line(uuid, uuid, numeric, text) from public, anon;
 revoke all on function public.submit_inventory_count_session(uuid) from public, anon;
 revoke all on function public.review_inventory_count_session(uuid, text, text) from public, anon;
-
 grant execute on function public.create_inventory_stock_transfer(uuid, uuid, uuid, public.business_vertical, uuid, uuid, numeric, uuid, text) to authenticated;
 grant execute on function public.request_inventory_adjustment(uuid, uuid, public.business_vertical, uuid, uuid, numeric, text, uuid) to authenticated;
 grant execute on function public.review_inventory_adjustment(uuid, text, text) to authenticated;
@@ -997,7 +957,6 @@ grant execute on function public.create_inventory_count_session(uuid, uuid, publ
 grant execute on function public.set_inventory_count_line(uuid, uuid, numeric, text) to authenticated;
 grant execute on function public.submit_inventory_count_session(uuid) to authenticated;
 grant execute on function public.review_inventory_count_session(uuid, text, text) to authenticated;
-
 comment on table public.inventory_stock_transfers is
   'Immutable branch transfer document; both inventory ledger entries are posted atomically through create_inventory_stock_transfer.';
 comment on table public.inventory_count_sessions is
@@ -1006,5 +965,4 @@ comment on table public.inventory_adjustment_requests is
   'Manual stock corrections awaiting approval by another owner, admin, or assigned branch manager.';
 comment on table public.inventory_audit_events is
   'Append-only audit trail for transfers, count sessions, and adjustment approvals.';
-
 commit;

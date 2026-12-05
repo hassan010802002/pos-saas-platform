@@ -32,4 +32,4 @@ as $$
     );
 $$;
 
-commit;
+commit;;

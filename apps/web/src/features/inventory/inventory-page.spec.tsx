@@ -131,6 +131,48 @@ describe('InventoryPage', () => {
     );
   });
 
+  it('opens a dedicated adjustment workspace with a pending queue and request form', async () => {
+    mocks.role = 'owner';
+    mocks.session = { access_token: 'test-access-token' };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/tenants/tenant-1/inventory/branches')) {
+        return { ok: true, json: async () => mocks.branches } as Response;
+      }
+      if (url.includes('/inventory/stock?')) {
+        return {
+          ok: true,
+          json: async () => ({
+            branchId: 'branch-1',
+            vertical: 'restaurant',
+            items: [{
+              productId: 'product-1', variantId: null, name: 'منتج تجريبي', sku: 'SKU-1',
+              barcode: null, unitCode: 'pcs', balanceId: 'balance-1', quantityOnHand: 12,
+              reorderLevel: 2, lastMovementAt: null, lowStock: false,
+            }],
+          }),
+        } as Response;
+      }
+      if (url.includes('/inventory/movements?')) {
+        return { ok: true, json: async () => [] } as Response;
+      }
+      if (url.includes('/inventory/transfers?') || url.includes('/inventory/count-sessions?') || url.includes('/inventory/adjustment-requests?') || url.includes('/inventory/audit?')) {
+        return { ok: true, json: async () => ({ items: [], page: 1, pageSize: 20, total: 0, hasMore: false }) } as Response;
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+    await screen.getByRole('tab', { name: /التسوية/ }).click();
+
+    expect(await screen.findByRole('heading', { name: 'إدارة تسويات المخزون' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'طلبات التسوية المعلقة' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'إنشاء طلب تسوية' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'إرسال طلب التسوية' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'التحويلات' })).not.toBeInTheDocument();
+  });
+
   it('explains when the user has no active branch assignment', () => {
     mocks.branches = [];
     renderPage();

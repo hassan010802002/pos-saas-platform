@@ -4,9 +4,7 @@
 -- username and phone remain nullable for legacy accounts until profile editing is added.
 
 begin;
-
 create schema if not exists private;
-
 create table public.user_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null,
@@ -21,15 +19,12 @@ create table public.user_profiles (
   constraint user_profiles_phone_e164_check
     check (phone_e164 is null or phone_e164 ~ '^\+[1-9][0-9]{7,14}$')
 );
-
 create unique index user_profiles_username_unique
   on public.user_profiles (lower(username))
   where username is not null;
-
 create unique index user_profiles_phone_unique
   on public.user_profiles (phone_e164)
   where phone_e164 is not null;
-
 -- Convert Egyptian local mobile numbers and international formats to E.164.
 create or replace function private.normalize_signup_phone(p_phone text)
 returns text
@@ -66,7 +61,6 @@ begin
   return v_normalized;
 end;
 $$;
-
 -- Backfill current accounts without requiring them to re-register or changing auth.users.
 insert into public.user_profiles (user_id, full_name)
 select
@@ -80,7 +74,6 @@ select
   end
 from auth.users as u
 on conflict (user_id) do nothing;
-
 create or replace function private.handle_new_auth_user()
 returns trigger
 language plpgsql
@@ -126,22 +119,17 @@ exception
     raise;
 end;
 $$;
-
 create trigger on_auth_user_created_create_profile
   after insert on auth.users
   for each row execute function private.handle_new_auth_user();
-
 alter table public.user_profiles enable row level security;
 create policy user_profiles_select_own
   on public.user_profiles
   for select
   to authenticated
   using ((select auth.uid()) = user_id);
-
 revoke all on public.user_profiles from public, anon, authenticated;
 grant select on public.user_profiles to authenticated;
-
 revoke all on function private.normalize_signup_phone(text) from public, anon, authenticated;
 revoke all on function private.handle_new_auth_user() from public, anon, authenticated;
-
 commit;

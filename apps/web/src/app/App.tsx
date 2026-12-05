@@ -17,6 +17,7 @@ import { useAuth } from '../features/auth/auth-context';
 import { useTenantWorkspace } from '../features/tenants/tenant-workspace-context';
 import { CatalogPage } from '../features/catalog/catalog-page';
 import { InventoryPage } from '../features/inventory/inventory-page';
+import { useLocale } from '../lib/locale';
 import './navigation.css';
 import '../features/auth/dashboard-auth.css';
 
@@ -37,10 +38,11 @@ type PageId = (typeof navigation)[number]['id'];
 
 export default function App() {
   const { user, signOut, error } = useAuth();
+  const { locale, setLocale, t, direction } = useLocale();
   const { memberships, current, selectTenant } = useTenantWorkspace();
   const [activePage, setActivePage] = useState<PageId>('dashboard');
   const [signingOut, setSigningOut] = useState(false);
-  const email = user?.email ?? 'مستخدم مسجل';
+  const email = user?.email ?? t('مستخدم مسجل');
   const avatar = email.slice(0, 1).toLocaleUpperCase('en');
 
   async function handleSignOut() {
@@ -55,20 +57,20 @@ export default function App() {
   }
 
   return (
-    <div className="shell" dir="rtl">
+    <div className="shell" dir={direction}>
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">P</div>
           <div>
             <strong>POS Platform</strong>
-            <span>إدارة المطاعم والمتاجر</span>
+            <span>{t('إدارة المطاعم والمتاجر')}</span>
           </div>
         </div>
 
         <div className="tenant-switch">
           <span className="tenant-avatar">{current.tenant.name.slice(0, 1)}</span>
           <div className="tenant-current">
-            <small>مساحة العمل</small>
+            <small>{t('مساحة العمل')}</small>
             <strong>{current.tenant.name}</strong>
             <small>
               {current.branch_memberships.find((item) => item.branch?.is_active)?.branch?.name ??
@@ -78,7 +80,7 @@ export default function App() {
           {memberships.length > 1 ? (
             <select
               className="tenant-selector"
-              aria-label="اختيار الشركة"
+              aria-label={t('اختيار الشركة')}
               value={current.tenant.id}
               onChange={(event) => selectTenant(event.target.value)}
             >
@@ -93,8 +95,8 @@ export default function App() {
           )}
         </div>
 
-        <div className="nav-label">القائمة الرئيسية</div>
-        <nav aria-label="القائمة الرئيسية">
+        <div className="nav-label">{t('القائمة الرئيسية')}</div>
+        <nav aria-label={t('القائمة الرئيسية')}>
           {navigation.map(({ id, label, icon: Icon }) => {
             const available = id === 'dashboard' || id === 'catalog' || id === 'inventory';
             return (
@@ -105,30 +107,39 @@ export default function App() {
                 aria-current={activePage === id ? 'page' : undefined}
                 disabled={!available}
                 onClick={() => setActivePage(id)}
-                title={!available ? 'هذه الوحدة لم تُفعّل بعد' : undefined}
+                title={!available ? t('هذه الوحدة لم تُفعّل بعد') : undefined}
               >
                 <Icon size={18} />
-                <span>{label}</span>
+                <span>{t(label)}</span>
               </button>
             );
           })}
         </nav>
 
         <div className="sidebar-bottom">
+          <button
+            type="button"
+            className="locale-switch"
+            aria-label={locale === 'ar' ? 'Switch language to English' : 'التبديل إلى العربية'}
+            onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')}
+          >
+            <span aria-hidden="true">{locale === 'ar' ? 'EN' : 'عربي'}</span>
+            <span>{locale === 'ar' ? 'English' : 'العربية'}</span>
+          </button>
           <div className="offline-chip">
-            <span className="dot" /> وضع التطوير · المزامنة غير مفعّلة حاليًا
+            <span className="dot" /> {t('وضع التطوير · المزامنة غير مفعّلة حاليًا')}
           </div>
           <div className="user-card">
             <div className="user-avatar">{avatar}</div>
             <div className="user-identity">
               <strong>{email}</strong>
-              <small>حساب مسجل الدخول</small>
+              <small>{t('حساب مسجل الدخول')}</small>
             </div>
             <button
               type="button"
               className="logout-button"
-              aria-label="تسجيل الخروج"
-              title="تسجيل الخروج"
+              aria-label={t('تسجيل الخروج')}
+              title={t('تسجيل الخروج')}
               disabled={signingOut}
               onClick={() => void handleSignOut()}
             >
@@ -152,23 +163,21 @@ export default function App() {
           <>
             <header className="topbar">
               <div>
-                <span className="eyebrow">مساحة العمل / نظرة عامة</span>
-                <h1>لوحة التحكم</h1>
+                <span className="eyebrow">{t('مساحة العمل / نظرة عامة')}</span>
+                <h1>{t('لوحة التحكم')}</h1>
               </div>
               <div className="top-actions">
                 <span className="date-pill">
-                  {new Intl.DateTimeFormat('ar-EG', {
-                    dateStyle: 'medium',
-                  }).format(new Date())}
+                  {new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { dateStyle: 'medium' }).format(new Date())}
                 </span>
               </div>
             </header>
             <section className="welcome">
               <div>
-                <div className="welcome-kicker">نظام موحّد لإدارة أعمالك</div>
-                <h2>إدارة أعمالك من مكان واحد.</h2>
+                <div className="welcome-kicker">{t('نظام موحّد لإدارة أعمالك')}</div>
+                <h2>{t('إدارة أعمالك من مكان واحد.')}</h2>
                 <p>
-                  ابدأ بإضافة منتجاتك وتنظيم أرصدتها، ثم جهّز باقي وحدات التشغيل حسب احتياج نشاطك.
+                  {t('ابدأ بإضافة منتجاتك وتنظيم أرصدتها، ثم جهّز باقي وحدات التشغيل حسب احتياج نشاطك.')}
                 </p>
                 <div className="welcome-actions">
                   <button
@@ -176,10 +185,10 @@ export default function App() {
                     type="button"
                     onClick={() => setActivePage('catalog')}
                   >
-                    فتح المنتجات والكتالوج
+                    {t('فتح المنتجات والكتالوج')}
                   </button>
                   <span className="status-text">
-                    <i /> المرحلة الرابعة قيد التنفيذ
+                    <i /> {t('المرحلة الرابعة قيد التنفيذ')}
                   </span>
                 </div>
               </div>
@@ -188,8 +197,8 @@ export default function App() {
                 <div className="orbit orbit-two" />
                 <div className="art-card">
                   <Store size={28} />
-                  <span>نظام نقاط بيع موحّد</span>
-                  <strong>مطاعم ومتاجر</strong>
+                  <span>{t('نظام نقاط بيع موحّد')}</span>
+                  <strong>{t('مطاعم ومتاجر')}</strong>
                 </div>
               </div>
             </section>
@@ -222,13 +231,13 @@ export default function App() {
               ].map(({ label, value, hint, icon: Icon }) => (
                 <article className="metric-card" key={label}>
                   <div className="metric-top">
-                    <span>{label}</span>
+                    <span>{t(label)}</span>
                     <div className="metric-icon">
                       <Icon size={19} />
                     </div>
                   </div>
                   <strong className="metric-value">{value}</strong>
-                  <small>{hint}</small>
+                  <small>{t(hint)}</small>
                 </article>
               ))}
             </section>
@@ -236,10 +245,10 @@ export default function App() {
               <article className="panel">
                 <div className="panel-head">
                   <div>
-                    <h3>وحدات المنصة</h3>
-                    <p>خريطة مراحل التطوير</p>
+                    <h3>{t('وحدات المنصة')}</h3>
+                    <p>{t('خريطة مراحل التطوير')}</p>
                   </div>
-                  <span className="muted-tag">مكوّنات المنصة</span>
+                  <span className="muted-tag">{t('مكوّنات المنصة')}</span>
                 </div>
                 <div className="module-list">
                   <div className="module-row">
@@ -247,80 +256,79 @@ export default function App() {
                       <Building2 />
                     </div>
                     <div>
-                      <strong>الشركات والفروع والصلاحيات</strong>
-                      <small>إدارة الشركات والفروع وتحديد صلاحيات المستخدمين</small>
+                      <strong>{t('الشركات والفروع والصلاحيات')}</strong>
+                      <small>{t('إدارة الشركات والفروع وتحديد صلاحيات المستخدمين')}</small>
                     </div>
-                    <span className="module-state">الأساس جاهز</span>
+                    <span className="module-state">{t('الأساس جاهز')}</span>
                   </div>
                   <div className="module-row">
                     <div className="module-icon green">
                       <Package />
                     </div>
                     <div>
-                      <strong>المنتجات والكتالوج</strong>
-                      <small>تصنيفات المنتجات والمنتجات والأنواع وتجهيز الأسعار</small>
+                      <strong>{t('المنتجات والكتالوج')}</strong>
+                      <small>{t('تصنيفات المنتجات والمنتجات والأنواع وتجهيز الأسعار')}</small>
                     </div>
-                    <span className="module-state">قيد التنفيذ</span>
+                    <span className="module-state">{t('قيد التنفيذ')}</span>
                   </div>
                   <div className="module-row">
                     <div className="module-icon purple">
                       <Boxes />
                     </div>
                     <div>
-                      <strong>المخزون</strong>
-                      <small>أرصدة الفروع وحركات الاستلام والصرف والتسويات</small>
+                      <strong>{t('المخزون')}</strong>
+                      <small>{t('أرصدة الفروع وحركات الاستلام والصرف والتسويات')}</small>
                     </div>
-                    <span className="module-state">قيد التنفيذ</span>
+                    <span className="module-state">{t('قيد التنفيذ')}</span>
                   </div>
                   <div className="module-row">
                     <div className="module-icon amber">
                       <ShoppingBag />
                     </div>
                     <div>
-                      <strong>المبيعات ونقطة البيع</strong>
-                      <small>إدارة الطلبات والمبيعات والمرتجعات وجلسات الخزينة</small>
+                      <strong>{t('المبيعات ونقطة البيع')}</strong>
+                      <small>{t('إدارة الطلبات والمبيعات والمرتجعات وجلسات الخزينة')}</small>
                     </div>
-                    <span className="module-state">لاحقًا</span>
+                    <span className="module-state">{t('لاحقًا')}</span>
                   </div>
                   <div className="module-row">
                     <div className="module-icon pink">
                       <CreditCard />
                     </div>
                     <div>
-                      <strong>المدفوعات والمزامنة</strong>
-                      <small>وسائل الدفع ومزامنة البيانات عند انقطاع الإنترنت</small>
+                      <strong>{t('المدفوعات والمزامنة')}</strong>
+                      <small>{t('وسائل الدفع ومزامنة البيانات عند انقطاع الإنترنت')}</small>
                     </div>
-                    <span className="module-state">لاحقًا</span>
+                    <span className="module-state">{t('لاحقًا')}</span>
                   </div>
                 </div>
               </article>
               <article className="panel progress-panel">
                 <div className="panel-head">
                   <div>
-                    <h3>المرحلة الحالية</h3>
-                    <p>دفتر حركة المخزون</p>
+                    <h3>{t('المرحلة الحالية')}</h3>
+                    <p>{t('دفتر حركة المخزون')}</p>
                   </div>
                   <Activity size={19} />
                 </div>
                 <div className="progress-caption">
-                  <span>نطاق المرحلة</span>
-                  <strong>إدارة أرصدة الفروع</strong>
+                  <span>{t('نطاق المرحلة')}</span>
+                  <strong>{t('إدارة أرصدة الفروع')}</strong>
                 </div>
                 <p>
-                  تُسجّل كل حركة في دفتر مستقل، ويُحدّث رصيد الفرع داخل نفس معاملة قاعدة البيانات
-                  لمنع الصرف الزائد وتكرار العمليات.
+                  {t('تُسجّل كل حركة في دفتر مستقل، ويُحدّث رصيد الفرع داخل نفس معاملة قاعدة البيانات لمنع الصرف الزائد وتكرار العمليات.')}
                 </p>
                 <button
                   className="primary-btn"
                   type="button"
                   onClick={() => setActivePage('inventory')}
                 >
-                  إدارة المخزون
+                  {t('إدارة المخزون')}
                 </button>
               </article>
             </section>
             <footer>
-              POS Platform <span>·</span> إدارة موحّدة للمطاعم والمتاجر
+              POS Platform <span>·</span> {t('إدارة المطاعم والمتاجر')}
             </footer>
           </>
         )}

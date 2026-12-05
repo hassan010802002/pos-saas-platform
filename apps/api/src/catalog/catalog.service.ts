@@ -137,6 +137,8 @@ export class CatalogService {
     dto: UpdateCategoryDto,
   ) {
     const supabase = this.clients.create(accessToken);
+
+
     const patch: Record<string, unknown> = {};
     if (dto.name !== undefined) patch.name = dto.name;
     if (dto.slug !== undefined) patch.slug = dto.slug;
@@ -246,6 +248,38 @@ export class CatalogService {
     dto: UpdateProductDto,
   ) {
     const supabase = this.clients.create(accessToken);
+
+    if (dto.categoryIds !== undefined) {
+      const { data: current, error: currentError } = await supabase
+        .from('catalog_products')
+        .select('id,vertical,name,description,sku,barcode,unit_code,track_inventory,is_active')
+        .eq('tenant_id', tenantId)
+        .eq('id', productId)
+        .maybeSingle();
+      if (currentError) this.throwDatabaseError(currentError);
+      if (!current) throw new NotFoundException('Product not found.');
+
+      const { data, error } = await supabase.rpc('update_catalog_product_with_categories', {
+        p_tenant_id: tenantId,
+        p_product_id: productId,
+        p_vertical: current.vertical,
+        p_name: dto.name ?? current.name,
+        p_description: dto.description !== undefined ? dto.description : current.description,
+        p_sku: dto.sku !== undefined ? dto.sku : current.sku,
+        p_barcode: dto.barcode !== undefined ? dto.barcode : current.barcode,
+        p_unit_code: dto.unitCode ?? current.unit_code,
+        p_track_inventory: dto.trackInventory ?? current.track_inventory,
+        p_is_active: dto.isActive ?? current.is_active,
+        p_category_ids: dto.categoryIds,
+      });
+      if (error) this.throwDatabaseError(error);
+      const product = Array.isArray(data) ? data[0] : data;
+      if (!product || typeof product !== 'object' || !('id' in product)) {
+        throw new InternalServerErrorException('Product update returned an invalid result.');
+      }
+      return product;
+    }
+
     const patch: Record<string, unknown> = {};
     if (dto.name !== undefined) patch.name = dto.name;
     if (dto.description !== undefined) patch.description = dto.description;

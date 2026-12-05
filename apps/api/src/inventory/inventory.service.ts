@@ -470,7 +470,7 @@ export class InventoryService {
     let query = supabase
       .from('inventory_adjustment_requests')
       .select(
-        'id,branch_id,vertical,product_id,variant_id,quantity_delta,reason,status,created_at,product:catalog_products!inventory_adjustment_requests_product_scope_fk(name,sku),variant:catalog_product_variants!inventory_adjustment_requests_variant_product_scope_fk(name)',
+        'id,branch_id,requested_by,vertical,product_id,variant_id,quantity_delta,reason,status,created_at,product:catalog_products!inventory_adjustment_requests_product_scope_fk(name,sku),variant:catalog_product_variants!inventory_adjustment_requests_variant_product_scope_fk(name)',
         { count: 'exact' },
       )
       .eq('tenant_id', tenantId)

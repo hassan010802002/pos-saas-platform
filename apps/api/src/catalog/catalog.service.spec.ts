@@ -157,3 +157,58 @@ describe('CatalogService product commands', () => {
     });
   });
 });
+
+
+describe('CatalogService product category updates', () => {
+  it('updates a product and replaces multiple category links through one caller-scoped RPC', async () => {
+    const builder: any = {};
+    for (const method of ['select', 'eq']) builder[method] = vi.fn(() => builder);
+    builder.maybeSingle = vi.fn().mockResolvedValue({
+      data: {
+        id: '8c16de47-ef66-4a24-b6c4-94b53e8f3e1b',
+        vertical: 'restaurant',
+        name: 'Coffee',
+        description: null,
+        sku: 'COFFEE',
+        barcode: null,
+        unit_code: 'pcs',
+        track_inventory: true,
+        is_active: true,
+      },
+      error: null,
+    });
+    const updated = {
+      id: '8c16de47-ef66-4a24-b6c4-94b53e8f3e1b',
+      name: 'Coffee XL',
+    };
+    const rpc = vi.fn().mockResolvedValue({ data: updated, error: null });
+    const client = { from: vi.fn(() => builder), rpc };
+    const factory = { create: vi.fn(() => client) };
+    const service = new CatalogService(factory as unknown as SupabaseUserClientFactory);
+    const categoryIds = [
+      '4a3b2e1d-6c7f-4a8b-9c0d-1e2f3a4b5c6d',
+      '5b4c3d2e-7f8a-4b9c-8d0e-2f3a4b5c6d7e',
+    ];
+
+    const result = await service.updateProduct(
+      'd9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a',
+      '8c16de47-ef66-4a24-b6c4-94b53e8f3e1b',
+      'caller-access-token',
+      { name: 'Coffee XL', categoryIds },
+    );
+
+    expect(factory.create).toHaveBeenCalledWith('caller-access-token');
+    expect(client.from).toHaveBeenCalledWith('catalog_products');
+    expect(rpc).toHaveBeenCalledWith(
+      'update_catalog_product_with_categories',
+      expect.objectContaining({
+        p_tenant_id: 'd9f6a8f2-4e0a-4cdd-8c09-9d8c1cfc0f7a',
+        p_product_id: '8c16de47-ef66-4a24-b6c4-94b53e8f3e1b',
+        p_vertical: 'restaurant',
+        p_name: 'Coffee XL',
+        p_category_ids: categoryIds,
+      }),
+    );
+    expect(result).toEqual(updated);
+  });
+});
