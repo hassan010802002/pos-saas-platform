@@ -56,6 +56,9 @@ interface StockResponse {
   branchId: string;
   vertical: Vertical;
   items: StockItem[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  pageSize: number;
 }
 
 interface InventoryMovement {
@@ -204,6 +207,7 @@ export function InventoryPage() {
     branchId,
     vertical,
     debouncedSearch,
+    lowStockOnly,
   ] as const;
   const movementsKey = [
     'inventory',
@@ -233,14 +237,18 @@ export function InventoryPage() {
     if (!enabledVerticals.includes(vertical)) setVertical(enabledVerticals[0] ?? 'restaurant');
   }, [enabledVerticals, vertical]);
 
-  const stockQuery = useQuery({
+  const stockQuery = useInfiniteQuery({
     queryKey: stockKey,
     enabled: Boolean(accessToken && branchId),
-    queryFn: () => {
-      const params = new URLSearchParams({ branchId, vertical, limit: '200' });
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ branchId, vertical, limit: '50' });
       if (debouncedSearch) params.set('search', debouncedSearch);
+      if (lowStockOnly) params.set('lowStockOnly', 'true');
+      if (pageParam) params.set('cursor', pageParam);
       return apiRequest<StockResponse>(`${basePath}/stock?${params.toString()}`, accessToken!);
     },
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
 
   const movementsQuery = useInfiniteQuery({
@@ -256,8 +264,8 @@ export function InventoryPage() {
   });
   const movementRows = movementsQuery.data?.pages.flatMap((page) => page.items) ?? [];
 
-  const allStockItems = stockQuery.data?.items ?? [];
-  const stockItems = lowStockOnly ? allStockItems.filter((item) => item.lowStock) : allStockItems;
+  const allStockItems = stockQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const stockItems = allStockItems;
   const lowStockCount = allStockItems.filter((item) => item.lowStock).length;
   const selectedItem = allStockItems.find(
     (item) => `${item.productId}:${item.variantId ?? ''}` === selectedScope,
@@ -564,84 +572,115 @@ export function InventoryPage() {
                 <Boxes size={27} />
                 <strong>{t('لا توجد أصناف مخزنية للعرض')}</strong>
                 <span>
-                  {t(
-                    'تأكد من تفعيل تتبع المخزون للمنتج في الكتالوج، أو سجّل رصيدًا افتتاحيًا أو أول استلام.',
-                  )}
+                  {lowStockOnly
+                    ? t('لا توجد أصناف مطابقة في هذه الصفحة. يمكنك تحميل الصفحة التالية للمتابعة.')
+                    : t(
+                        'تأكد من تفعيل تتبع المخزون للمنتج في الكتالوج، أو سجّل رصيدًا افتتاحيًا أو أول استلام.',
+                      )}
                 </span>
+                {stockQuery.hasNextPage && (
+                  <button
+                    className="inventory-secondary-button"
+                    type="button"
+                    onClick={() => void stockQuery.fetchNextPage()}
+                    disabled={stockQuery.isFetchingNextPage}
+                  >
+                    {stockQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('تحميل المزيد')}
+                  </button>
+                )}
               </div>
             )}
             {stockItems.length > 0 && (
-              <div className="inventory-stock-list">
-                {stockItems.map((item) => (
-                  <div
-                    className="inventory-stock-row"
-                    key={`${item.productId}:${item.variantId ?? 'product'}`}
-                  >
-                    <div className="inventory-product-symbol">
-                      <Package size={18} />
-                    </div>
-                    <div className="inventory-stock-copy">
-                      <strong>{item.name}</strong>
-                      <small>
-                        {item.sku ? `${t('كود:')} ${item.sku}` : t('بدون كود')}
-                        {item.barcode ? ` · ${item.barcode}` : ''}
-                      </small>
-                      <small>
-                        {t('آخر حركة:')} {formatDate(item.lastMovementAt, locale)}
-                      </small>
-                    </div>
-                    <div className="inventory-quantity">
-                      <strong>{formatQuantity(item.quantityOnHand, locale)}</strong>
-                      <span>{t(unitLabel(item.unitCode))}</span>
-                    </div>
-                    <span
-                      className={
-                        item.lowStock
-                          ? 'inventory-stock-status low'
-                          : 'inventory-stock-status normal'
-                      }
+              <>
+                <div className="inventory-stock-list inventory-stock-scroll">
+                  {stockItems.map((item) => (
+                    <div
+                      className="inventory-stock-row"
+                      key={`${item.productId}:${item.variantId ?? 'product'}`}
                     >
-                      {item.lowStock
-                        ? t('أقل من حد التنبيه')
-                        : item.reorderLevel > 0
-                          ? t('الرصيد مناسب')
-                          : t('لم يحدد حد تنبيه')}
-                    </span>
-                    {canManage && (
-                      <div className="inventory-reorder-control">
-                        <label htmlFor={`reorder-${item.balanceId ?? item.productId}`}>
-                          {t('حد التنبيه')}
-                        </label>
-                        <input
-                          id={`reorder-${item.balanceId ?? item.productId}`}
-                          type="number"
-                          min="0"
-                          max="1000000000"
-                          step="0.001"
-                          value={
-                            reorderValues[item.balanceId ?? item.productId] ??
-                            String(item.reorderLevel)
-                          }
-                          onChange={(event) =>
-                            setReorderValues((previous) => ({
-                              ...previous,
-                              [item.balanceId ?? item.productId]: event.target.value,
-                            }))
-                          }
-                          disabled={!item.balanceId}
-                        />
-                        <button
-                          type="button"
-                          disabled={!item.balanceId || updateReorder.isPending}
-                          onClick={() => saveReorderLevel(item)}
-                        >
-                          {t('حفظ')}
-                        </button>
+                      <div className="inventory-product-symbol">
+                        <Package size={18} />
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+                      <div className="inventory-stock-copy">
+                        <strong>{item.name}</strong>
+                        <small>
+                          {item.sku ? `${t('كود:')} ${item.sku}` : t('بدون كود')}
+                          {item.barcode ? ` · ${item.barcode}` : ''}
+                        </small>
+                        <small>
+                          {t('آخر حركة:')} {formatDate(item.lastMovementAt, locale)}
+                        </small>
+                      </div>
+                      <div className="inventory-quantity">
+                        <strong>{formatQuantity(item.quantityOnHand, locale)}</strong>
+                        <span>{t(unitLabel(item.unitCode))}</span>
+                      </div>
+                      <span
+                        className={
+                          item.lowStock
+                            ? 'inventory-stock-status low'
+                            : 'inventory-stock-status normal'
+                        }
+                      >
+                        {item.lowStock
+                          ? t('أقل من حد التنبيه')
+                          : item.reorderLevel > 0
+                            ? t('الرصيد مناسب')
+                            : t('لم يحدد حد تنبيه')}
+                      </span>
+                      {canManage && (
+                        <div className="inventory-reorder-control">
+                          <label htmlFor={`reorder-${item.balanceId ?? item.productId}`}>
+                            {t('حد التنبيه')}
+                          </label>
+                          <input
+                            id={`reorder-${item.balanceId ?? item.productId}`}
+                            type="number"
+                            min="0"
+                            max="1000000000"
+                            step="0.001"
+                            value={
+                              reorderValues[item.balanceId ?? item.productId] ??
+                              String(item.reorderLevel)
+                            }
+                            onChange={(event) =>
+                              setReorderValues((previous) => ({
+                                ...previous,
+                                [item.balanceId ?? item.productId]: event.target.value,
+                              }))
+                            }
+                            disabled={!item.balanceId}
+                          />
+                          <button
+                            type="button"
+                            disabled={!item.balanceId || updateReorder.isPending}
+                            onClick={() => saveReorderLevel(item)}
+                          >
+                            {t('حفظ')}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="inventory-history-footer">
+                  <span>
+                    {t('عدد البنود المحملة')}: {formatQuantity(allStockItems.length, locale)}
+                  </span>
+                  <button
+                    className="inventory-secondary-button"
+                    type="button"
+                    onClick={() => void stockQuery.fetchNextPage()}
+                    disabled={!stockQuery.hasNextPage || stockQuery.isFetchingNextPage}
+                  >
+                    {stockQuery.isFetchingNextPage
+                      ? t('جارٍ التحميل...')
+                      : stockQuery.hasNextPage
+                        ? t('تحميل المزيد')
+                        : t('تم عرض كل النتائج')}
+                  </button>
+                </div>
+              </>
             )}
           </article>
         </div>

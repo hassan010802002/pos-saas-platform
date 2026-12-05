@@ -151,7 +151,7 @@ export class InventoryService {
   async listStock(tenantId: string, accessToken: string, filters: InventoryQueryDto) {
     const supabase = this.clients.create(accessToken);
     await this.assertBranchAccess(supabase, tenantId, filters.branchId);
-    const limit = filters.limit ?? 150;
+    const pageSize = Math.min(filters.limit ?? 50, 100);
     let productQuery = supabase
       .from('catalog_products')
       .select(
@@ -161,26 +161,38 @@ export class InventoryService {
       .eq('vertical', filters.vertical)
       .eq('track_inventory', true)
       .eq('is_active', true)
-      .order('name', { ascending: true })
-      .limit(limit);
+      .order('id', { ascending: true })
+      .limit(pageSize + 1);
 
     if (filters.productId) productQuery = productQuery.eq('id', filters.productId);
     if (filters.search) {
       const safeSearch = filters.search.replace(/[\\%_]/g, '\\$&');
       productQuery = productQuery.ilike('name', `%${safeSearch}%`);
     }
+    if (filters.cursor) {
+      if (!UUID_PATTERN.test(filters.cursor)) {
+        throw new BadRequestException('مؤشر صفحة الأرصدة غير صالح.');
+      }
+      productQuery = productQuery.gt('id', filters.cursor);
+    }
 
     const { data: products, error: productsError } = await productQuery;
     if (productsError) this.throwDatabaseError(productsError);
 
-    const productRows = (products ?? []) as unknown as InventoryProductRow[];
-    const productIds = productRows.map((product: InventoryProductRow) => product.id);
-    if (productIds.length === 0)
+    const fetchedProducts = (products ?? []) as unknown as InventoryProductRow[];
+    const hasMore = fetchedProducts.length > pageSize;
+    const productRows = hasMore ? fetchedProducts.slice(0, pageSize) : fetchedProducts;
+    const productIds = productRows.map((product) => product.id);
+    if (productIds.length === 0) {
       return {
         branchId: filters.branchId,
         vertical: filters.vertical,
         items: [],
+        nextCursor: null,
+        hasMore: false,
+        pageSize,
       };
+    }
 
     const { data: balances, error: balancesError } = await supabase
       .from('inventory_stock_balances')
@@ -198,13 +210,13 @@ export class InventoryService {
       balanceByScope.set(`${balance.product_id}:${balance.variant_id ?? 'product'}`, balance);
     }
 
-    const items = productRows.flatMap((product: InventoryProductRow) => {
+    const items = productRows.flatMap((product) => {
       const activeVariants = (product.catalog_product_variants ?? []).filter(
         (variant) => variant.is_active,
       );
       const scopes =
         activeVariants.length > 0
-          ? activeVariants.map((variant: InventoryVariantRow) => ({
+          ? activeVariants.map((variant) => ({
               productId: product.id,
               variantId: variant.id as string | null,
               name: `${product.name} — ${variant.name}`,
@@ -238,12 +250,14 @@ export class InventoryService {
       });
     });
 
+    const filteredItems = filters.lowStockOnly ? items.filter((item) => item.lowStock) : items;
     return {
       branchId: filters.branchId,
       vertical: filters.vertical,
-      items: filters.lowStockOnly
-        ? items.filter((item: (typeof items)[number]) => item.lowStock)
-        : items,
+      items: filteredItems,
+      nextCursor: hasMore ? (productRows.at(-1)?.id ?? null) : null,
+      hasMore,
+      pageSize,
     };
   }
 

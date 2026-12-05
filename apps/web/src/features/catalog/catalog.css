@@ -526,7 +526,8 @@
   max-width: none;
 }
 .catalog-single-column:has(.catalog-form) {
-  width: min(100%, 980px);
+  width: 100%;
+  max-width: 1100px;
 }
 .catalog-single-column:has(.catalog-form) > .catalog-panel {
   padding: clamp(20px, 2.4vw, 30px);
@@ -721,4 +722,22 @@
 }
 .catalog-page[dir='ltr'] .catalog-search {
   direction: ltr;
+}
+
+/* Product/category forms use the panel width instead of leaving an unused side column. */
+.catalog-single-column:has(.catalog-form) > .catalog-panel {
+  width: 100%;
+  min-width: 0;
+}
+.catalog-single-column .catalog-form {
+  width: 100%;
+  max-width: none;
+  grid-template-columns: minmax(0, 1fr);
+}
+.catalog-single-column .catalog-form > input:not([type='checkbox']),
+.catalog-single-column .catalog-form > select,
+.catalog-single-column .catalog-form > textarea,
+.catalog-single-column .catalog-form > button {
+  width: 100%;
+  min-width: 0;
 }

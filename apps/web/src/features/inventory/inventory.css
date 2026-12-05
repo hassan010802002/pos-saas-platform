@@ -728,12 +728,13 @@
 }
 .inventory-dashboard-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.9fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 .inventory-dashboard-layout > .inventory-panel {
-  min-height: 100%;
+  width: 100%;
+  min-width: 0;
 }
 .inventory-form-view {
   width: min(100%, 920px);
@@ -1472,5 +1473,96 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+/* Large datasets: keep the warehouse workspace bounded and use the full content width. */
+.inventory-stock-scroll {
+  max-height: min(62vh, 680px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline: 2px;
+}
+.inventory-history-panel {
+  min-height: 0;
+}
+.inventory-history-panel .inventory-movement-history-list {
+  max-height: min(64vh, 720px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline: 2px;
+}
+.inventory-stock-row {
+  grid-template-columns: 40px minmax(180px, 1.6fr) minmax(85px, 0.55fr) minmax(125px, 0.7fr) minmax(
+      180px,
+      0.9fr
+    );
+  padding: 12px 8px;
+}
+.inventory-stock-status {
+  grid-column: auto;
+  justify-self: center;
+}
+.inventory-reorder-control {
+  grid-column: auto;
+  justify-content: flex-end;
+}
+.inventory-stock-copy small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.inventory-history-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0 2px;
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-subtle);
+  font-size: 10px;
+}
+.inventory-secondary-button {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--primary);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.inventory-secondary-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 1050px) {
+  .inventory-stock-row {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+  .inventory-stock-status,
+  .inventory-reorder-control {
+    grid-column: 2 / 4;
+    justify-self: start;
+  }
+}
+@media (max-width: 560px) {
+  .inventory-stock-scroll,
+  .inventory-history-panel .inventory-movement-history-list {
+    max-height: 58vh;
+  }
+  .inventory-history-footer {
+    align-items: stretch;
+    flex-direction: column;
   }
 }
