@@ -56,7 +56,7 @@ beforeEach(() => {
 describe('InventoryPage', () => {
   it('shows a focused stock overview and opens the movement form on demand', async () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: 'إدارة المخزن' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'إدارة المخازن' })).toBeInTheDocument();
     expect(screen.getByLabelText('الفرع')).toHaveValue('branch-1');
     expect(screen.getByRole('heading', { name: 'أرصدة المنتجات' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'تسجيل حركة جديدة' })).not.toBeInTheDocument();

@@ -540,7 +540,8 @@
   max-height: none;
 }
 .catalog-single-column .catalog-category-list {
-  max-width: 900px;
+  width: 100%;
+  max-width: none;
 }
 @media (max-width: 680px) {
   .catalog-workspace-tabs {
@@ -740,4 +741,96 @@
 .catalog-single-column .catalog-form > button {
   width: 100%;
   min-width: 0;
+}
+
+/* Large catalogs: bounded lists with clear, accessible page navigation. */
+.catalog-product-list,
+.catalog-category-list {
+  max-height: min(58vh, 620px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline: 3px;
+}
+.catalog-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.catalog-pagination button {
+  min-height: 36px;
+  min-width: 82px;
+  padding: 7px 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--primary);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.catalog-pagination button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (max-width: 560px) {
+  .catalog-pagination {
+    align-items: stretch;
+  }
+  .catalog-pagination span {
+    width: 100%;
+    text-align: center;
+    order: -1;
+  }
+}
+
+/* The catalog workspace owns its scroll area; the application page stays fixed. */
+.catalog-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.catalog-content,
+.catalog-single-column {
+  min-height: 0;
+}
+.catalog-content {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.catalog-single-column {
+  height: 100%;
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+}
+.catalog-single-column > .catalog-panel {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.catalog-product-list,
+.catalog-category-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+.catalog-category-entry,
+.catalog-category-row {
+  width: 100%;
+}
+.catalog-category-row {
+  min-height: 64px;
+  padding: 12px 7px;
+}
+.catalog-pagination {
+  flex: 0 0 auto;
 }

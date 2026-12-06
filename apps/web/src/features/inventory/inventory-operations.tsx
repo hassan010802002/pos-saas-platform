@@ -254,11 +254,16 @@ export function InventoryOperations({
   const [adjustmentQuantity, setAdjustmentQuantity] = useState('1');
   const [adjustmentReason, setAdjustmentReason] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [auditPage, setAuditPage] = useState(1);
   const queryParams = new URLSearchParams({ branchId, vertical, limit: '20' });
   const transferKey = ['inventory-4b', 'transfers', tenantId, authUserId, branchId, vertical];
   const countKey = ['inventory-4b', 'counts', tenantId, authUserId, branchId, vertical];
   const approvalKey = ['inventory-4b', 'adjustments', tenantId, authUserId, branchId, vertical];
-  const auditKey = ['inventory-4b', 'audit', tenantId, authUserId, branchId, vertical];
+  const auditKey = ['inventory-4b', 'audit', tenantId, authUserId, branchId, vertical, auditPage];
+
+  useEffect(() => {
+    setAuditPage(1);
+  }, [branchId, vertical]);
 
   useEffect(() => {
     setActivePanel(initialPanel);
@@ -328,7 +333,7 @@ export function InventoryOperations({
     enabled: Boolean(branchId),
     queryFn: () =>
       operationRequest<PaginatedResult<AuditEvent>>(
-        `${basePath}/audit?${queryParams.toString()}`,
+        `${basePath}/audit?${queryParams.toString()}&page=${auditPage}&pageSize=20`,
         accessToken,
       ),
   });
@@ -626,7 +631,7 @@ export function InventoryOperations({
             aria-selected={activePanel === 'audit'}
             onClick={() => setActivePanel('audit')}
           >
-            <FileClock size={16} /> {t('سجل التدقيق')}
+            <FileClock size={16} /> {t('سجل العمليات')}
           </button>
         </div>
       )}
@@ -1226,12 +1231,12 @@ export function InventoryOperations({
         <div className="inventory-operation-list">
           <div className="inventory-panel-header">
             <div>
-              <h3>{t('سجل التدقيق')}</h3>
-              <p>{t('أحداث التحويلات والجرد واعتماد التسويات لهذا الفرع')}</p>
+              <h3>{t('سجل العمليات')}</h3>
+              <p>{t('العمليات التي تمت على التحويلات والجرد والتسويات لهذا الفرع')}</p>
             </div>
           </div>
           {auditQuery.isPending && (
-            <p className="inventory-empty">{t('جارٍ تحميل سجل التدقيق...')}</p>
+            <p className="inventory-empty">{t('جارٍ تحميل سجل العمليات...')}</p>
           )}
           {(auditQuery.data?.items ?? []).map((event) => {
             const entries = Object.entries(event.metadata ?? {});
@@ -1264,8 +1269,32 @@ export function InventoryOperations({
             );
           })}
           {!auditQuery.isPending && (auditQuery.data?.items.length ?? 0) === 0 && (
-            <p className="inventory-empty">{t('لا توجد أحداث تدقيق لهذا الفرع.')}</p>
+            <p className="inventory-empty">{t('لا توجد عمليات مسجلة لهذا الفرع.')}</p>
           )}
+          <div className="inventory-history-footer">
+            <span>
+              {t('صفحة')} {auditQuery.data?.page ?? auditPage} · {t('إجمالي السجلات')}:{' '}
+              {auditQuery.data?.total ?? 0}
+            </span>
+            <div className="inventory-pagination">
+              <button
+                className="inventory-secondary-button"
+                type="button"
+                onClick={() => setAuditPage((page) => Math.max(1, page - 1))}
+                disabled={auditPage <= 1 || auditQuery.isFetching}
+              >
+                {t('السابق')}
+              </button>
+              <button
+                className="inventory-secondary-button"
+                type="button"
+                onClick={() => setAuditPage((page) => page + 1)}
+                disabled={auditQuery.isFetching || !auditQuery.data?.hasMore}
+              >
+                {t('التالي')}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>

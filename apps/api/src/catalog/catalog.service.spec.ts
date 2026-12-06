@@ -55,9 +55,9 @@ describe('catalog pagination helpers', () => {
 });
 
 describe('CatalogService', () => {
-  it('limits category lists and escapes LIKE wildcard input', async () => {
+  it('paginates category lists and escapes LIKE wildcard input', async () => {
     const builder: any = {};
-    for (const method of ['select', 'eq', 'order', 'limit', 'ilike']) {
+    for (const method of ['select', 'eq', 'order', 'range', 'ilike']) {
       builder[method] = vi.fn(() => builder);
     }
     builder.then = (resolve: (value: unknown) => unknown) =>
@@ -73,7 +73,7 @@ describe('CatalogService', () => {
 
     expect(factory.create).toHaveBeenCalledWith('caller-access-token');
     expect(client.from).toHaveBeenCalledWith('catalog_categories');
-    expect(builder.limit).toHaveBeenCalledWith(200);
+    expect(builder.range).toHaveBeenCalledWith(0, 49);
     expect(builder.ilike).toHaveBeenCalledWith('name', '%50\\%\\_off%');
   });
 

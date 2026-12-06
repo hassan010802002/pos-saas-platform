@@ -23,7 +23,7 @@ vi.mock('../src/features/auth/auth-context', () => ({
 vi.mock('../src/features/inventory/inventory-page', () => ({
   InventoryPage: () => (
     <section>
-      <h1>إدارة المخزن</h1>
+      <h1>إدارة المخازن</h1>
     </section>
   ),
 }));
@@ -83,7 +83,7 @@ describe('Dashboard App', () => {
       'نقطة البيع',
       'الطلبات والمبيعات',
       'المنتجات والكتالوج',
-      'المخزن',
+      'المخازن',
       'الشركات والفروع',
       'المستخدمون والصلاحيات',
       'المدفوعات',
@@ -99,7 +99,7 @@ describe('Dashboard App', () => {
       'page',
     );
     expect(within(navigation).getByRole('button', { name: 'المنتجات والكتالوج' })).toBeEnabled();
-    expect(within(navigation).getByRole('button', { name: 'المخزن' })).toBeEnabled();
+    expect(within(navigation).getByRole('button', { name: 'المخازن' })).toBeEnabled();
     expect(within(navigation).getByRole('button', { name: 'نقطة البيع' })).toBeDisabled();
     expect(within(navigation).getByRole('button', { name: 'الطلبات والمبيعات' })).toBeDisabled();
   });
@@ -109,8 +109,8 @@ describe('Dashboard App', () => {
     const navigation = screen.getByRole('navigation', {
       name: 'القائمة الرئيسية',
     });
-    fireEvent.click(within(navigation).getByRole('button', { name: 'المخزن' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'إدارة المخزن' })).toBeInTheDocument();
+    fireEvent.click(within(navigation).getByRole('button', { name: 'المخازن' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'إدارة المخازن' })).toBeInTheDocument();
   });
 
   it('renders the dashboard metrics available in the catalog phase', () => {
@@ -135,7 +135,7 @@ describe('Dashboard App', () => {
     for (const moduleName of [
       'الشركات والفروع والصلاحيات',
       'المنتجات والكتالوج',
-      'المخزن',
+      'المخازن',
       'المبيعات ونقطة البيع',
       'المدفوعات والمزامنة',
     ]) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Boxes,
@@ -49,6 +49,13 @@ interface CatalogProduct {
 interface ProductPage {
   items: CatalogProduct[];
   nextCursor: string | null;
+}
+interface CategoryPage {
+  items: CatalogCategory[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 }
 
 const API_BASE_URL = (
@@ -123,6 +130,8 @@ export function CatalogPage() {
   });
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [categoryDraft, setCategoryDraft] = useState({ name: '', slug: '', isActive: true });
+  const [productPageIndex, setProductPageIndex] = useState(0);
+  const [categoryPage, setCategoryPage] = useState(1);
   const [activeSection, setActiveSection] = useState<
     'products' | 'categories' | 'add-product' | 'add-category'
   >('products');
@@ -132,7 +141,7 @@ export function CatalogPage() {
     ['owner', 'admin', 'manager'].includes(current.role) &&
     ['trialing', 'active'].includes(current.tenant.status);
   const basePath = `/tenants/${encodeURIComponent(tenantId)}/catalog`;
-  const categoriesKey = ['catalog', 'categories', tenantId, vertical] as const;
+  const categoriesKey = ['catalog', 'categories', tenantId, vertical, categoryPage] as const;
   const productsKey = ['catalog', 'products', tenantId, vertical, debouncedSearch] as const;
 
   useEffect(() => {
@@ -140,6 +149,14 @@ export function CatalogPage() {
     const timeoutId = window.setTimeout(() => setToast(null), 4200);
     return () => window.clearTimeout(timeoutId);
   }, [toast]);
+
+  useEffect(() => {
+    setProductPageIndex(0);
+  }, [debouncedSearch, vertical]);
+
+  useEffect(() => {
+    setCategoryPage(1);
+  }, [tenantId, vertical]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
@@ -157,9 +174,10 @@ export function CatalogPage() {
   const categoriesQuery = useQuery({
     queryKey: categoriesKey,
     enabled: Boolean(accessToken),
+    placeholderData: (previous) => previous,
     queryFn: () =>
-      apiRequest<CatalogCategory[]>(
-        `${basePath}/categories?vertical=${vertical}&includeInactive=true`,
+      apiRequest<CategoryPage>(
+        `${basePath}/categories?vertical=${vertical}&includeInactive=true&page=${categoryPage}&limit=25`,
         accessToken!,
       ),
   });
@@ -190,7 +208,7 @@ export function CatalogPage() {
     onSuccess: async () => {
       setCategoryName('');
       setCategorySlug('');
-      setToast(t('تمت إضافة التصنيف.'));
+      setToast(t('تمت إضافة الفئة.'));
       await queryClient.invalidateQueries({ queryKey: categoriesKey });
     },
   });
@@ -255,16 +273,15 @@ export function CatalogPage() {
       }),
     onSuccess: async () => {
       setEditingCategoryId(null);
-      setToast(t('تم حفظ تعديلات التصنيف'));
+      setToast(t('تم حفظ تعديلات الفئة'));
       await queryClient.invalidateQueries({ queryKey: categoriesKey });
       await queryClient.invalidateQueries({ queryKey: ['catalog', 'products', tenantId] });
     },
   });
 
-  const products = useMemo(
-    () => productsQuery.data?.pages.flatMap((page) => page.items) ?? [],
-    [productsQuery.data],
-  );
+  const productPages = productsQuery.data?.pages ?? [];
+  const products = productPages[productPageIndex]?.items ?? [];
+  const categories = categoriesQuery.data?.items ?? [];
 
   function beginProductEdit(product: CatalogProduct) {
     setEditingProductId(product.id);
@@ -346,7 +363,7 @@ export function CatalogPage() {
           aria-selected={activeSection === 'categories'}
           onClick={() => setActiveSection('categories')}
         >
-          <Tags size={16} /> {t('التصنيفات')}
+          <Tags size={16} /> {t('الفئات')}
         </button>
         {canManage && (
           <>
@@ -364,7 +381,7 @@ export function CatalogPage() {
               aria-selected={activeSection === 'add-category'}
               onClick={() => setActiveSection('add-category')}
             >
-              <Layers3 size={16} /> {t('إضافة تصنيف')}
+              <Layers3 size={16} /> {t('إضافة فئة')}
             </button>
           </>
         )}
@@ -548,7 +565,7 @@ export function CatalogPage() {
                             <p className="catalog-field-hint">
                               {t('يمكن ربط المنتج بأكثر من فئة في نفس الوقت.')}
                             </p>
-                            {categoriesQuery.data?.map((category) => (
+                            {categories.map((category) => (
                               <label className="catalog-checkbox" key={category.id}>
                                 <input
                                   type="checkbox"
@@ -615,16 +632,36 @@ export function CatalogPage() {
                   ))}
                 </div>
               )}
-              {productsQuery.hasNextPage && (
+              <div className="catalog-pagination" aria-label={t('التنقل بين صفحات المنتجات')}>
                 <button
-                  className="catalog-secondary-button catalog-load-more"
                   type="button"
-                  disabled={productsQuery.isFetchingNextPage}
-                  onClick={() => void productsQuery.fetchNextPage()}
+                  onClick={() => setProductPageIndex((page) => Math.max(0, page - 1))}
+                  disabled={productPageIndex === 0}
                 >
-                  {productsQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('تحميل المزيد')}
+                  {t('السابق')}
                 </button>
-              )}
+                <span>
+                  {t('صفحة')} {productPageIndex + 1} · {t('عدد النتائج في الصفحة')}{' '}
+                  {products.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (productPageIndex + 1 < productPages.length)
+                      setProductPageIndex((page) => page + 1);
+                    else if (productsQuery.hasNextPage) {
+                      await productsQuery.fetchNextPage();
+                      setProductPageIndex((page) => page + 1);
+                    }
+                  }}
+                  disabled={
+                    (!productsQuery.hasNextPage && productPageIndex >= productPages.length - 1) ||
+                    productsQuery.isFetchingNextPage
+                  }
+                >
+                  {productsQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('التالي')}
+                </button>
+              </div>
               {productsQuery.isRefetching && (
                 <span className="catalog-refresh">
                   <RefreshCw size={13} />
@@ -642,7 +679,7 @@ export function CatalogPage() {
                   <Layers3 size={19} />
                 </div>
                 <div>
-                  <h2>{t('التصنيفات')}</h2>
+                  <h2>{t('الفئات')}</h2>
                   <p>{t('تنظيم المنتجات حسب نوع النشاط')}</p>
                 </div>
               </div>
@@ -656,106 +693,134 @@ export function CatalogPage() {
               )}
               {!categoriesQuery.isPending &&
                 !categoriesQuery.isError &&
-                categoriesQuery.data?.length === 0 && (
+                categories.length === 0 && (
                   <p className="catalog-empty">{t('لا توجد تصنيفات مضافة بعد.')}</p>
                 )}
-              {!!categoriesQuery.data?.length && (
-                <div className="catalog-category-list">
-                  {categoriesQuery.data.map((category) => (
-                    <div className="catalog-category-entry" key={category.id}>
-                      <div className="catalog-category-row">
-                        <strong>{category.name}</strong>
-                        <span>{category.slug}</span>
-                        <span
-                          className={
-                            category.is_active ? 'catalog-status active' : 'catalog-status inactive'
-                          }
-                        >
-                          {category.is_active ? t('نشط') : t('غير نشط')}
-                        </span>
-                        {canManage && (
-                          <button
-                            type="button"
-                            className="catalog-edit-button"
-                            onClick={() => {
-                              if (editingCategoryId === category.id) setEditingCategoryId(null);
-                              else beginCategoryEdit(category);
+              {!!categories.length && (
+                <>
+                  <div className="catalog-category-list">
+                    {categories.map((category) => (
+                      <div className="catalog-category-entry" key={category.id}>
+                        <div className="catalog-category-row">
+                          <strong>{category.name}</strong>
+                          <span>{category.slug}</span>
+                          <span
+                            className={
+                              category.is_active
+                                ? 'catalog-status active'
+                                : 'catalog-status inactive'
+                            }
+                          >
+                            {category.is_active ? t('نشط') : t('غير نشط')}
+                          </span>
+                          {canManage && (
+                            <button
+                              type="button"
+                              className="catalog-edit-button"
+                              onClick={() => {
+                                if (editingCategoryId === category.id) setEditingCategoryId(null);
+                                else beginCategoryEdit(category);
+                              }}
+                            >
+                              <Pencil size={14} />{' '}
+                              {editingCategoryId === category.id ? t('إغلاق') : t('تعديل')}
+                            </button>
+                          )}
+                        </div>
+                        {canManage && editingCategoryId === category.id && (
+                          <form
+                            className="catalog-inline-editor"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              updateCategory.mutate({
+                                categoryId: category.id,
+                                draft: categoryDraft,
+                              });
                             }}
                           >
-                            <Pencil size={14} />{' '}
-                            {editingCategoryId === category.id ? t('إغلاق') : t('تعديل')}
-                          </button>
+                            <div className="catalog-edit-grid">
+                              <label>
+                                {t('اسم الفئة')}
+                                <input
+                                  required
+                                  maxLength={120}
+                                  value={categoryDraft.name}
+                                  onChange={(e) =>
+                                    setCategoryDraft((v) => ({ ...v, name: e.target.value }))
+                                  }
+                                />
+                              </label>
+                              <label>
+                                {t('كود الفئة')}
+                                <input
+                                  required
+                                  maxLength={120}
+                                  pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                                  dir="ltr"
+                                  value={categoryDraft.slug}
+                                  onChange={(e) =>
+                                    setCategoryDraft((v) => ({
+                                      ...v,
+                                      slug: e.target.value.toLowerCase(),
+                                    }))
+                                  }
+                                />
+                              </label>
+                            </div>
+                            <label className="catalog-checkbox">
+                              <input
+                                type="checkbox"
+                                checked={categoryDraft.isActive}
+                                onChange={(e) =>
+                                  setCategoryDraft((v) => ({ ...v, isActive: e.target.checked }))
+                                }
+                              />
+                              {t('الفئة نشطة')}
+                            </label>
+                            {updateCategory.isError && (
+                              <p className="catalog-error" role="alert">
+                                {t(updateCategory.error.message)}
+                              </p>
+                            )}
+                            <button
+                              className="catalog-primary-button"
+                              type="submit"
+                              disabled={updateCategory.isPending}
+                            >
+                              {updateCategory.isPending
+                                ? t('جارٍ الحفظ...')
+                                : t('حفظ تعديلات الفئة')}
+                            </button>
+                          </form>
                         )}
                       </div>
-                      {canManage && editingCategoryId === category.id && (
-                        <form
-                          className="catalog-inline-editor"
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            updateCategory.mutate({
-                              categoryId: category.id,
-                              draft: categoryDraft,
-                            });
-                          }}
-                        >
-                          <div className="catalog-edit-grid">
-                            <label>
-                              {t('اسم التصنيف')}
-                              <input
-                                required
-                                maxLength={120}
-                                value={categoryDraft.name}
-                                onChange={(e) =>
-                                  setCategoryDraft((v) => ({ ...v, name: e.target.value }))
-                                }
-                              />
-                            </label>
-                            <label>
-                              {t('كود التصنيف')}
-                              <input
-                                required
-                                maxLength={120}
-                                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                                dir="ltr"
-                                value={categoryDraft.slug}
-                                onChange={(e) =>
-                                  setCategoryDraft((v) => ({
-                                    ...v,
-                                    slug: e.target.value.toLowerCase(),
-                                  }))
-                                }
-                              />
-                            </label>
-                          </div>
-                          <label className="catalog-checkbox">
-                            <input
-                              type="checkbox"
-                              checked={categoryDraft.isActive}
-                              onChange={(e) =>
-                                setCategoryDraft((v) => ({ ...v, isActive: e.target.checked }))
-                              }
-                            />
-                            {t('التصنيف نشط')}
-                          </label>
-                          {updateCategory.isError && (
-                            <p className="catalog-error" role="alert">
-                              {t(updateCategory.error.message)}
-                            </p>
-                          )}
-                          <button
-                            className="catalog-primary-button"
-                            type="submit"
-                            disabled={updateCategory.isPending}
-                          >
-                            {updateCategory.isPending
-                              ? t('جارٍ الحفظ...')
-                              : t('حفظ تعديلات التصنيف')}
-                          </button>
-                        </form>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                  <div className="catalog-pagination" aria-label={t('التنقل بين صفحات الفئات')}>
+                    <button
+                      type="button"
+                      onClick={() => setCategoryPage((page) => Math.max(1, page - 1))}
+                      disabled={categoryPage <= 1 || categoriesQuery.isFetching}
+                    >
+                      {t('السابق')}
+                    </button>
+                    <span>
+                      {t('صفحة')} {categoriesQuery.data?.page ?? categoryPage} /{' '}
+                      {categoriesQuery.data?.totalPages ?? 1} · {t('إجمالي الفئات')}:{' '}
+                      {categoriesQuery.data?.total ?? 0}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCategoryPage((page) => page + 1)}
+                      disabled={
+                        categoriesQuery.isFetching ||
+                        categoryPage >= (categoriesQuery.data?.totalPages ?? 1)
+                      }
+                    >
+                      {t('التالي')}
+                    </button>
+                  </div>
+                </>
               )}
             </article>
           </div>
@@ -799,10 +864,10 @@ export function CatalogPage() {
                   onChange={(event) => setProductBarcode(event.target.value)}
                   dir="ltr"
                 />
-                {categoriesQuery.data && categoriesQuery.data.length > 0 && (
+                {categories.length > 0 && (
                   <fieldset className="catalog-category-picker">
-                    <legend>{t('التصنيفات')}</legend>
-                    {categoriesQuery.data
+                    <legend>{t('الفئات')}</legend>
+                    {categories
                       .filter((category) => category.is_active)
                       .map((category) => (
                         <label className="catalog-checkbox" key={category.id}>
@@ -856,12 +921,12 @@ export function CatalogPage() {
             <article className="catalog-panel">
               <div className="catalog-panel-heading">
                 <div>
-                  <h2>{t('إضافة تصنيف')}</h2>
+                  <h2>{t('إضافة فئة')}</h2>
                   <p>{t('أنشئ تصنيفًا لتنظيم الكتالوج')}</p>
                 </div>
               </div>
               <form className="catalog-form" onSubmit={submitCategory}>
-                <label htmlFor="catalog-category-name">{t('اسم التصنيف')}</label>
+                <label htmlFor="catalog-category-name">{t('اسم الفئة')}</label>
                 <input
                   id="catalog-category-name"
                   required
@@ -870,7 +935,7 @@ export function CatalogPage() {
                   value={categoryName}
                   onChange={(event) => setCategoryName(event.target.value)}
                 />
-                <label htmlFor="catalog-category-slug">{t('كود التصنيف')}</label>
+                <label htmlFor="catalog-category-slug">{t('كود الفئة')}</label>
                 <input
                   id="catalog-category-slug"
                   required
@@ -891,7 +956,7 @@ export function CatalogPage() {
                 )}
                 {createCategory.isSuccess && (
                   <p className="catalog-success" role="status">
-                    {t('تمت إضافة التصنيف.')}
+                    {t('تمت إضافة الفئة.')}
                   </p>
                 )}
                 <button

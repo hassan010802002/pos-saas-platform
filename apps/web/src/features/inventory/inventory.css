@@ -1566,3 +1566,79 @@
     flex-direction: column;
   }
 }
+
+/* Keep long stock and movement datasets inside their own panels. */
+.inventory-page {
+  min-width: 0;
+}
+.inventory-stock-scroll,
+.inventory-history-panel .inventory-movement-history-list {
+  max-height: min(56vh, 600px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  touch-action: pan-y;
+}
+.inventory-history-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.inventory-history-panel .inventory-history-footer {
+  flex: 0 0 auto;
+}
+.inventory-operation-list {
+  min-width: 0;
+}
+.inventory-operation-list:has(.inventory-audit-card) {
+  max-height: min(64vh, 680px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline: 3px;
+}
+
+.inventory-pagination {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+@media (max-width: 560px) {
+  .inventory-pagination {
+    width: 100%;
+  }
+  .inventory-pagination button {
+    flex: 1;
+  }
+}
+
+/* Keep warehouse balances and movement history inside their own scroll panes. */
+.inventory-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.inventory-dashboard-layout,
+.inventory-history-panel {
+  flex: 1 1 auto;
+}
+.inventory-dashboard-layout {
+  min-height: 0;
+  height: 100%;
+}
+.inventory-dashboard-layout > .inventory-panel {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.inventory-stock-scroll,
+.inventory-history-panel .inventory-movement-history-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+.inventory-history-footer {
+  flex: 0 0 auto;
+}

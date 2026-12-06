@@ -26,7 +26,7 @@ const navigation = [
   { id: 'pos', label: 'نقطة البيع', icon: Store },
   { id: 'sales', label: 'الطلبات والمبيعات', icon: ShoppingBag },
   { id: 'catalog', label: 'المنتجات والكتالوج', icon: Package },
-  { id: 'inventory', label: 'المخزن', icon: Boxes },
+  { id: 'inventory', label: 'المخازن', icon: Boxes },
   { id: 'branches', label: 'الشركات والفروع', icon: Building2 },
   { id: 'users', label: 'المستخدمون والصلاحيات', icon: Users },
   { id: 'payments', label: 'المدفوعات', icon: CreditCard },
@@ -280,7 +280,7 @@ export default function App() {
                       <Boxes />
                     </div>
                     <div>
-                      <strong>{t('المخزن')}</strong>
+                      <strong>{t('المخازن')}</strong>
                       <small>{t('أرصدة الفروع وحركات الاستلام والصرف والتسويات')}</small>
                     </div>
                     <span className="module-state">{t('قيد التنفيذ')}</span>
@@ -329,7 +329,7 @@ export default function App() {
                   type="button"
                   onClick={() => setActivePage('inventory')}
                 >
-                  {t('إدارة المخزن')}
+                  {t('إدارة المخازن')}
                 </button>
               </article>
             </section>

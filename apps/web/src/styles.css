@@ -345,6 +345,14 @@ button:disabled {
   scrollbar-width: thin;
   scrollbar-color: #c4d0dc transparent;
 }
+
+/* Catalog and inventory are fixed workspaces; only their data lists scroll. */
+.main:has(.catalog-page),
+.main:has(.inventory-page) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .topbar {
   display: flex;
   align-items: center;

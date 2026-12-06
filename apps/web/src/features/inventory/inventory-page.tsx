@@ -168,6 +168,8 @@ export function InventoryPage() {
   const [branchId, setBranchId] = useState(contextBranches[0]?.id ?? '');
   const [vertical, setVertical] = useState<Vertical>(enabledVerticals[0] ?? 'restaurant');
   const [search, setSearch] = useState('');
+  const [stockPageIndex, setStockPageIndex] = useState(0);
+  const [movementPageIndex, setMovementPageIndex] = useState(0);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [selectedScope, setSelectedScope] = useState('');
@@ -225,6 +227,14 @@ export function InventoryPage() {
   }, [notice]);
 
   useEffect(() => {
+    setStockPageIndex(0);
+  }, [debouncedSearch, branchId, vertical, lowStockOnly]);
+
+  useEffect(() => {
+    setMovementPageIndex(0);
+  }, [branchId, vertical]);
+
+  useEffect(() => {
     const timeoutId = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
     return () => window.clearTimeout(timeoutId);
   }, [search]);
@@ -262,10 +272,12 @@ export function InventoryPage() {
     },
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
-  const movementRows = movementsQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const movementPages = movementsQuery.data?.pages ?? [];
+  const movementRows = movementPages[movementPageIndex]?.items ?? [];
 
-  const allStockItems = stockQuery.data?.pages.flatMap((page) => page.items) ?? [];
-  const stockItems = allStockItems;
+  const stockPages = stockQuery.data?.pages ?? [];
+  const allStockItems = stockPages.flatMap((page) => page.items);
+  const stockItems = stockPages[stockPageIndex]?.items ?? [];
   const lowStockCount = allStockItems.filter((item) => item.lowStock).length;
   const selectedItem = allStockItems.find(
     (item) => `${item.productId}:${item.variantId ?? ''}` === selectedScope,
@@ -384,8 +396,8 @@ export function InventoryPage() {
     <section className="inventory-page" dir={direction}>
       <header className="inventory-heading">
         <div>
-          <span className="inventory-eyebrow">{t('مساحة العمل / المخزن')}</span>
-          <h1>{t('إدارة المخزن')}</h1>
+          <span className="inventory-eyebrow">{t('مساحة العمل / المخازن')}</span>
+          <h1>{t('إدارة المخازن')}</h1>
           <p>
             {t(
               'تابع أرصدة كل فرع، وسجّل التوريدات والمرتجعات والهالك، واطلب اعتماد تسويات المخزون.',
@@ -466,7 +478,11 @@ export function InventoryPage() {
         </article>
       </div>
 
-      <nav className="inventory-workspace-tabs" role="tablist" aria-label={t('أقسام إدارة المخزن')}>
+      <nav
+        className="inventory-workspace-tabs"
+        role="tablist"
+        aria-label={t('أقسام إدارة المخازن')}
+      >
         <button
           type="button"
           role="tab"
@@ -665,20 +681,37 @@ export function InventoryPage() {
                 </div>
                 <div className="inventory-history-footer">
                   <span>
-                    {t('عدد البنود المحملة')}: {formatQuantity(allStockItems.length, locale)}
+                    {t('صفحة')} {stockPageIndex + 1} · {t('عدد البنود في الصفحة')}:{' '}
+                    {formatQuantity(stockItems.length, locale)}
                   </span>
-                  <button
-                    className="inventory-secondary-button"
-                    type="button"
-                    onClick={() => void stockQuery.fetchNextPage()}
-                    disabled={!stockQuery.hasNextPage || stockQuery.isFetchingNextPage}
-                  >
-                    {stockQuery.isFetchingNextPage
-                      ? t('جارٍ التحميل...')
-                      : stockQuery.hasNextPage
-                        ? t('تحميل المزيد')
-                        : t('تم عرض كل النتائج')}
-                  </button>
+                  <div className="inventory-pagination">
+                    <button
+                      className="inventory-secondary-button"
+                      type="button"
+                      onClick={() => setStockPageIndex((page) => Math.max(0, page - 1))}
+                      disabled={stockPageIndex === 0}
+                    >
+                      {t('السابق')}
+                    </button>
+                    <button
+                      className="inventory-secondary-button"
+                      type="button"
+                      onClick={async () => {
+                        if (stockPageIndex + 1 < stockPages.length)
+                          setStockPageIndex((page) => page + 1);
+                        else if (stockQuery.hasNextPage) {
+                          await stockQuery.fetchNextPage();
+                          setStockPageIndex((page) => page + 1);
+                        }
+                      }}
+                      disabled={
+                        (!stockQuery.hasNextPage && stockPageIndex >= stockPages.length - 1) ||
+                        stockQuery.isFetchingNextPage
+                      }
+                    >
+                      {stockQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('التالي')}
+                    </button>
+                  </div>
                 </div>
               </>
             )}
@@ -761,20 +794,38 @@ export function InventoryPage() {
               </div>
               <div className="inventory-history-footer">
                 <span>
-                  {t('عدد الحركات المحملة')}: {formatQuantity(movementRows.length, locale)}
+                  {t('صفحة')} {movementPageIndex + 1} · {t('عدد الحركات في الصفحة')}:{' '}
+                  {formatQuantity(movementRows.length, locale)}
                 </span>
-                <button
-                  className="inventory-secondary-button"
-                  type="button"
-                  onClick={() => void movementsQuery.fetchNextPage()}
-                  disabled={!movementsQuery.hasNextPage || movementsQuery.isFetchingNextPage}
-                >
-                  {movementsQuery.isFetchingNextPage
-                    ? t('جارٍ التحميل...')
-                    : movementsQuery.hasNextPage
-                      ? t('تحميل المزيد')
-                      : t('تم عرض كل الحركات')}
-                </button>
+                <div className="inventory-pagination">
+                  <button
+                    className="inventory-secondary-button"
+                    type="button"
+                    onClick={() => setMovementPageIndex((page) => Math.max(0, page - 1))}
+                    disabled={movementPageIndex === 0}
+                  >
+                    {t('السابق')}
+                  </button>
+                  <button
+                    className="inventory-secondary-button"
+                    type="button"
+                    onClick={async () => {
+                      if (movementPageIndex + 1 < movementPages.length)
+                        setMovementPageIndex((page) => page + 1);
+                      else if (movementsQuery.hasNextPage) {
+                        await movementsQuery.fetchNextPage();
+                        setMovementPageIndex((page) => page + 1);
+                      }
+                    }}
+                    disabled={
+                      (!movementsQuery.hasNextPage &&
+                        movementPageIndex >= movementPages.length - 1) ||
+                      movementsQuery.isFetchingNextPage
+                    }
+                  >
+                    {movementsQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('التالي')}
+                  </button>
+                </div>
               </div>
             </>
           )}

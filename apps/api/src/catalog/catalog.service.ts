@@ -88,16 +88,21 @@ export class CatalogService {
 
   async listCategories(tenantId: string, accessToken: string, filters: ListCatalogDto) {
     const supabase = this.clients.create(accessToken);
+    const limit = filters.limit ?? 50;
+    const page = filters.page ?? 1;
+    const from = (page - 1) * limit;
     let query = supabase
       .from('catalog_categories')
       .select(
         'id,tenant_id,vertical,parent_id,name,slug,description,sort_order,is_active,created_at,updated_at',
+        { count: 'exact' },
       )
       .eq('tenant_id', tenantId)
       .eq('vertical', filters.vertical)
       .order('sort_order', { ascending: true })
       .order('name', { ascending: true })
-      .limit(200);
+      .order('id', { ascending: true })
+      .range(from, from + limit - 1);
 
     if (!filters.includeInactive) query = query.eq('is_active', true);
     if (filters.search) {
@@ -105,9 +110,15 @@ export class CatalogService {
       query = query.ilike('name', `%${safeSearch}%`);
     }
 
-    const { data, error } = await query;
+    const { data, error, count } = await query;
     if (error) this.throwDatabaseError(error);
-    return data ?? [];
+    return {
+      items: data ?? [],
+      total: count ?? 0,
+      page,
+      pageSize: limit,
+      totalPages: Math.ceil((count ?? 0) / limit),
+    };
   }
 
   async createCategory(tenantId: string, accessToken: string, dto: CreateCategoryDto) {
