@@ -168,6 +168,12 @@ export function CatalogPage() {
   }, [current.tenant.id, enabledVerticals, vertical]);
 
   useEffect(() => {
+    if (!canManage && (activeSection === 'add-product' || activeSection === 'add-category')) {
+      setActiveSection('products');
+    }
+  }, [activeSection, canManage]);
+
+  useEffect(() => {
     setSelectedCategoryIds([]);
   }, [tenantId, vertical]);
 
@@ -348,10 +354,37 @@ export function CatalogPage() {
         </p>
       )}
 
-      <nav className="catalog-workspace-tabs" role="tablist" aria-label={t('أقسام الكتالوج')}>
+      <nav
+        className="catalog-workspace-tabs"
+        role="tablist"
+        aria-label={t('أقسام الكتالوج')}
+        onKeyDown={(event) => {
+          const tabs = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'),
+          );
+          const currentIndex = tabs.indexOf(document.activeElement as HTMLButtonElement);
+          if (currentIndex < 0) return;
+
+          let nextIndex: number | null = null;
+          if (event.key === 'Home') nextIndex = 0;
+          else if (event.key === 'End') nextIndex = tabs.length - 1;
+          else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            const step = (event.key === 'ArrowRight') === (direction === 'rtl') ? -1 : 1;
+            nextIndex = (currentIndex + step + tabs.length) % tabs.length;
+          }
+          if (nextIndex !== null) {
+            event.preventDefault();
+            tabs[nextIndex]?.focus();
+            tabs[nextIndex]?.click();
+          }
+        }}
+      >
         <button
           type="button"
           role="tab"
+          id="catalog-tab-products"
+          aria-controls="catalog-content-panel"
+          tabIndex={activeSection === 'products' ? 0 : -1}
           aria-selected={activeSection === 'products'}
           onClick={() => setActiveSection('products')}
         >
@@ -360,6 +393,9 @@ export function CatalogPage() {
         <button
           type="button"
           role="tab"
+          id="catalog-tab-categories"
+          aria-controls="catalog-content-panel"
+          tabIndex={activeSection === 'categories' ? 0 : -1}
           aria-selected={activeSection === 'categories'}
           onClick={() => setActiveSection('categories')}
         >
@@ -370,6 +406,9 @@ export function CatalogPage() {
             <button
               type="button"
               role="tab"
+              id="catalog-tab-add-product"
+              aria-controls="catalog-content-panel"
+              tabIndex={activeSection === 'add-product' ? 0 : -1}
               aria-selected={activeSection === 'add-product'}
               onClick={() => setActiveSection('add-product')}
             >
@@ -378,6 +417,9 @@ export function CatalogPage() {
             <button
               type="button"
               role="tab"
+              id="catalog-tab-add-category"
+              aria-controls="catalog-content-panel"
+              tabIndex={activeSection === 'add-category' ? 0 : -1}
               aria-selected={activeSection === 'add-category'}
               onClick={() => setActiveSection('add-category')}
             >
@@ -387,7 +429,13 @@ export function CatalogPage() {
         )}
       </nav>
 
-      <div className="catalog-content">
+      <div
+        className="catalog-content"
+        id="catalog-content-panel"
+        role="tabpanel"
+        aria-labelledby={`catalog-tab-${activeSection}`}
+        tabIndex={0}
+      >
         {activeSection === 'products' && (
           <div className="catalog-single-column">
             <article className="catalog-panel">
@@ -419,9 +467,21 @@ export function CatalogPage() {
                 <p className="catalog-empty">{t('جارٍ تحميل المنتجات...')}</p>
               )}
               {productsQuery.isError && (
-                <p className="catalog-error" role="alert">
-                  {t(productsQuery.error.message)}
-                </p>
+                <div className="catalog-error catalog-query-error" role="alert">
+                  <span>{t(productsQuery.error.message)}</span>
+                  <button
+                    className="catalog-secondary-button"
+                    type="button"
+                    onClick={() =>
+                      void (productsQuery.isFetchNextPageError
+                        ? productsQuery.fetchNextPage()
+                        : productsQuery.refetch())
+                    }
+                    disabled={productsQuery.isFetching}
+                  >
+                    {productsQuery.isFetching ? t('جارٍ التحميل...') : t('إعادة المحاولة')}
+                  </button>
+                </div>
               )}
               {!productsQuery.isPending && !productsQuery.isError && products.length === 0 && (
                 <p className="catalog-empty">
@@ -650,8 +710,13 @@ export function CatalogPage() {
                     if (productPageIndex + 1 < productPages.length)
                       setProductPageIndex((page) => page + 1);
                     else if (productsQuery.hasNextPage) {
-                      await productsQuery.fetchNextPage();
-                      setProductPageIndex((page) => page + 1);
+                      const result = await productsQuery.fetchNextPage();
+                      if (
+                        !result.isError &&
+                        (result.data?.pages.length ?? 0) > productPageIndex + 1
+                      ) {
+                        setProductPageIndex((page) => page + 1);
+                      }
                     }
                   }}
                   disabled={
@@ -659,7 +724,11 @@ export function CatalogPage() {
                     productsQuery.isFetchingNextPage
                   }
                 >
-                  {productsQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('التالي')}
+                  {productsQuery.isFetchingNextPage
+                    ? t('جارٍ التحميل...')
+                    : productsQuery.isFetchNextPageError
+                      ? t('إعادة المحاولة')
+                      : t('التالي')}
                 </button>
               </div>
               {productsQuery.isRefetching && (
@@ -687,9 +756,17 @@ export function CatalogPage() {
                 <p className="catalog-empty">{t('جارٍ تحميل التصنيفات...')}</p>
               )}
               {categoriesQuery.isError && (
-                <p className="catalog-error" role="alert">
-                  {t(categoriesQuery.error.message)}
-                </p>
+                <div className="catalog-error catalog-query-error" role="alert">
+                  <span>{t(categoriesQuery.error.message)}</span>
+                  <button
+                    className="catalog-secondary-button"
+                    type="button"
+                    onClick={() => void categoriesQuery.refetch()}
+                    disabled={categoriesQuery.isFetching}
+                  >
+                    {categoriesQuery.isFetching ? t('جارٍ التحميل...') : t('إعادة المحاولة')}
+                  </button>
+                </div>
               )}
               {!categoriesQuery.isPending &&
                 !categoriesQuery.isError &&
@@ -811,13 +888,17 @@ export function CatalogPage() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setCategoryPage((page) => page + 1)}
+                      onClick={() => {
+                        if (categoriesQuery.isError) void categoriesQuery.refetch();
+                        else setCategoryPage((page) => page + 1);
+                      }}
                       disabled={
                         categoriesQuery.isFetching ||
-                        categoryPage >= (categoriesQuery.data?.totalPages ?? 1)
+                        (!categoriesQuery.isError &&
+                          categoryPage >= (categoriesQuery.data?.totalPages ?? 1))
                       }
                     >
-                      {t('التالي')}
+                      {categoriesQuery.isError ? t('إعادة المحاولة') : t('التالي')}
                     </button>
                   </div>
                 </>

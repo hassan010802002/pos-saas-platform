@@ -3,6 +3,14 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 export type Locale = 'ar' | 'en';
 
 const messages: Record<string, string> = {
+  'أصناف منخفضة الرصيد ضمن المحمّل': 'Low-stock items in loaded results',
+  'أصناف لها رصيد ضمن المحمّل': 'Items with stock in loaded results',
+  'استلام تحويل من فرع آخر': 'Transfer received from another branch',
+  'إرسال تحويل إلى فرع آخر': 'Transfer sent to another branch',
+  'إعادة المحاولة': 'Retry',
+  'جارٍ تحميل أصناف الفرع...': 'Loading branch items...',
+  'تحميل المزيد من الأصناف': 'Load more items',
+  'لا توجد أصناف مخزنية متاحة في هذا الفرع.': 'No inventory items are available at this branch.',
   'إضافة فئة': 'Add category',
   'اسم الفئة': 'Category name',
   'كود الفئة': 'Category code',

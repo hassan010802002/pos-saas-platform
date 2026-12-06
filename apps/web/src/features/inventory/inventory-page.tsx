@@ -145,7 +145,9 @@ function movementLabel(type: string): string {
     return: 'مرتجع إلى المخزون',
     adjustment_in: 'تسوية إضافة',
     adjustment_out: 'تسوية صرف',
-    waste: 'هالك',
+    transfer_in: 'استلام تحويل من فرع آخر',
+    transfer_out: 'إرسال تحويل إلى فرع آخر',
+    waste: 'هالك أو تالف',
   };
   return labels[type] ?? 'حركة مخزون';
 }
@@ -246,6 +248,19 @@ export function InventoryPage() {
   useEffect(() => {
     if (!enabledVerticals.includes(vertical)) setVertical(enabledVerticals[0] ?? 'restaurant');
   }, [enabledVerticals, vertical]);
+
+  useEffect(() => {
+    const movementUnavailable =
+      activeWorkspaceTab === 'movement' && (!canManage || !accessToken || !branchId);
+    const adjustmentsUnavailable =
+      activeWorkspaceTab === 'adjustments' && (!canManage || !accessToken || !branchId);
+    const operationsUnavailable =
+      activeWorkspaceTab === 'operations' && (!accessToken || !branchId);
+
+    if (movementUnavailable || adjustmentsUnavailable || operationsUnavailable) {
+      setActiveWorkspaceTab('stock');
+    }
+  }, [accessToken, activeWorkspaceTab, branchId, canManage]);
 
   const stockQuery = useInfiniteQuery({
     queryKey: stockKey,
@@ -391,6 +406,9 @@ export function InventoryPage() {
 
   const totalItems = stockItems.length;
   const inStockCount = allStockItems.filter((item) => item.quantityOnHand > 0).length;
+  const stockMetricsPending = Boolean(accessToken && branchId) && stockQuery.isPending;
+  const stockMetricsUnavailable =
+    !accessToken || !branchId || (stockQuery.isError && !stockQuery.data);
 
   return (
     <section className="inventory-page" dir={direction}>
@@ -460,21 +478,33 @@ export function InventoryPage() {
             <Boxes size={19} />
           </div>
           <span>{t('بنود المخزون المعروضة')}</span>
-          <strong>{formatQuantity(totalItems, locale)}</strong>
+          <strong>
+            {stockMetricsPending || stockMetricsUnavailable
+              ? '—'
+              : formatQuantity(totalItems, locale)}
+          </strong>
         </article>
         <article className="inventory-metric-card">
           <div className="inventory-metric-icon warning">
             <AlertTriangle size={19} />
           </div>
-          <span>{t('أصناف عند حد التنبيه')}</span>
-          <strong>{formatQuantity(lowStockCount, locale)}</strong>
+          <span>{t('أصناف منخفضة الرصيد ضمن المحمّل')}</span>
+          <strong>
+            {stockMetricsPending || stockMetricsUnavailable
+              ? '—'
+              : formatQuantity(lowStockCount, locale)}
+          </strong>
         </article>
         <article className="inventory-metric-card">
           <div className="inventory-metric-icon">
             <Warehouse size={19} />
           </div>
-          <span>{t('أصناف لها رصيد متاح')}</span>
-          <strong>{formatQuantity(inStockCount, locale)}</strong>
+          <span>{t('أصناف لها رصيد ضمن المحمّل')}</span>
+          <strong>
+            {stockMetricsPending || stockMetricsUnavailable
+              ? '—'
+              : formatQuantity(inStockCount, locale)}
+          </strong>
         </article>
       </div>
 
@@ -482,10 +512,34 @@ export function InventoryPage() {
         className="inventory-workspace-tabs"
         role="tablist"
         aria-label={t('أقسام إدارة المخازن')}
+        onKeyDown={(event) => {
+          const tabs = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'),
+          );
+          const currentIndex = tabs.indexOf(document.activeElement as HTMLButtonElement);
+          if (currentIndex < 0) return;
+
+          let nextIndex: number | null = null;
+          if (event.key === 'Home') nextIndex = 0;
+          else if (event.key === 'End') nextIndex = tabs.length - 1;
+          else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            const directionStep = (event.key === 'ArrowRight') === (direction === 'rtl') ? -1 : 1;
+            nextIndex = (currentIndex + directionStep + tabs.length) % tabs.length;
+          }
+
+          if (nextIndex !== null) {
+            event.preventDefault();
+            tabs[nextIndex]?.focus();
+            tabs[nextIndex]?.click();
+          }
+        }}
       >
         <button
           type="button"
           role="tab"
+          id="inventory-tab-stock"
+          aria-controls="inventory-panel-stock"
+          tabIndex={activeWorkspaceTab === 'stock' ? 0 : -1}
           aria-selected={activeWorkspaceTab === 'stock'}
           onClick={() => setActiveWorkspaceTab('stock')}
         >
@@ -494,15 +548,21 @@ export function InventoryPage() {
         <button
           type="button"
           role="tab"
+          id="inventory-tab-history"
+          aria-controls="inventory-panel-history"
+          tabIndex={activeWorkspaceTab === 'history' ? 0 : -1}
           aria-selected={activeWorkspaceTab === 'history'}
           onClick={() => setActiveWorkspaceTab('history')}
         >
           <History size={16} /> {t('حركات المخزن')}
         </button>
-        {canManage && (
+        {accessToken && canManage && (
           <button
             type="button"
             role="tab"
+            id="inventory-tab-movement"
+            aria-controls="inventory-panel-movement"
+            tabIndex={activeWorkspaceTab === 'movement' ? 0 : -1}
             aria-selected={activeWorkspaceTab === 'movement'}
             onClick={() => setActiveWorkspaceTab('movement')}
           >
@@ -513,6 +573,9 @@ export function InventoryPage() {
           <button
             type="button"
             role="tab"
+            id="inventory-tab-adjustments"
+            aria-controls="inventory-panel-adjustments"
+            tabIndex={activeWorkspaceTab === 'adjustments' ? 0 : -1}
             aria-selected={activeWorkspaceTab === 'adjustments'}
             onClick={() => setActiveWorkspaceTab('adjustments')}
           >
@@ -523,6 +586,9 @@ export function InventoryPage() {
           <button
             type="button"
             role="tab"
+            id="inventory-tab-operations"
+            aria-controls="inventory-panel-operations"
+            tabIndex={activeWorkspaceTab === 'operations' ? 0 : -1}
             aria-selected={activeWorkspaceTab === 'operations'}
             onClick={() => setActiveWorkspaceTab('operations')}
           >
@@ -532,7 +598,13 @@ export function InventoryPage() {
       </nav>
 
       {activeWorkspaceTab === 'stock' && (
-        <div className="inventory-dashboard-layout">
+        <div
+          className="inventory-dashboard-layout"
+          id="inventory-panel-stock"
+          role="tabpanel"
+          aria-labelledby="inventory-tab-stock"
+          tabIndex={0}
+        >
           <article className="inventory-panel">
             <div className="inventory-panel-header">
               <div className="inventory-panel-icon">
@@ -575,37 +647,62 @@ export function InventoryPage() {
               </label>
             </div>
 
-            {stockQuery.isPending && (
+            {accessToken && branchId && stockQuery.isPending && (
               <p className="inventory-empty">{t('جارٍ تحميل الأرصدة...')}</p>
             )}
             {stockQuery.isError && (
-              <p className="inventory-error" role="alert">
-                {t(stockQuery.error.message)}
-              </p>
-            )}
-            {!stockQuery.isPending && !stockQuery.isError && stockItems.length === 0 && (
-              <div className="inventory-empty-state">
-                <Boxes size={27} />
-                <strong>{t('لا توجد أصناف مخزنية للعرض')}</strong>
-                <span>
-                  {lowStockOnly
-                    ? t('لا توجد أصناف مطابقة في هذه الصفحة. يمكنك تحميل الصفحة التالية للمتابعة.')
-                    : t(
-                        'تأكد من تفعيل تتبع المخزون للمنتج في الكتالوج، أو سجّل رصيدًا افتتاحيًا أو أول استلام.',
-                      )}
-                </span>
-                {stockQuery.hasNextPage && (
-                  <button
-                    className="inventory-secondary-button"
-                    type="button"
-                    onClick={() => void stockQuery.fetchNextPage()}
-                    disabled={stockQuery.isFetchingNextPage}
-                  >
-                    {stockQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('تحميل المزيد')}
-                  </button>
-                )}
+              <div className="inventory-error inventory-query-error" role="alert">
+                <span>{t(stockQuery.error.message)}</span>
+                <button
+                  className="inventory-secondary-button"
+                  type="button"
+                  onClick={() =>
+                    void (stockQuery.isFetchNextPageError
+                      ? stockQuery.fetchNextPage()
+                      : stockQuery.refetch())
+                  }
+                  disabled={stockQuery.isFetching}
+                >
+                  {stockQuery.isFetching ? t('جارٍ التحميل...') : t('إعادة المحاولة')}
+                </button>
               </div>
             )}
+            {accessToken &&
+              branchId &&
+              !stockQuery.isPending &&
+              !stockQuery.isError &&
+              stockItems.length === 0 && (
+                <div className="inventory-empty-state">
+                  <Boxes size={27} />
+                  <strong>{t('لا توجد أصناف مخزنية للعرض')}</strong>
+                  <span>
+                    {lowStockOnly
+                      ? t(
+                          'لا توجد أصناف مطابقة في هذه الصفحة. يمكنك تحميل الصفحة التالية للمتابعة.',
+                        )
+                      : t(
+                          'تأكد من تفعيل تتبع المخزون للمنتج في الكتالوج، أو سجّل رصيدًا افتتاحيًا أو أول استلام.',
+                        )}
+                  </span>
+                  {stockQuery.hasNextPage && (
+                    <button
+                      className="inventory-secondary-button"
+                      type="button"
+                      onClick={async () => {
+                        const result = await stockQuery.fetchNextPage();
+                        if (!result.isError && result.data?.pages.length) {
+                          setStockPageIndex((page) =>
+                            Math.max(page, result.data!.pages.length - 1),
+                          );
+                        }
+                      }}
+                      disabled={stockQuery.isFetchingNextPage}
+                    >
+                      {stockQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('تحميل المزيد')}
+                    </button>
+                  )}
+                </div>
+              )}
             {stockItems.length > 0 && (
               <>
                 <div className="inventory-stock-list inventory-stock-scroll">
@@ -700,8 +797,13 @@ export function InventoryPage() {
                         if (stockPageIndex + 1 < stockPages.length)
                           setStockPageIndex((page) => page + 1);
                         else if (stockQuery.hasNextPage) {
-                          await stockQuery.fetchNextPage();
-                          setStockPageIndex((page) => page + 1);
+                          const result = await stockQuery.fetchNextPage();
+                          if (
+                            !result.isError &&
+                            (result.data?.pages.length ?? 0) > stockPageIndex + 1
+                          ) {
+                            setStockPageIndex((page) => page + 1);
+                          }
                         }
                       }}
                       disabled={
@@ -709,7 +811,11 @@ export function InventoryPage() {
                         stockQuery.isFetchingNextPage
                       }
                     >
-                      {stockQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('التالي')}
+                      {stockQuery.isFetchingNextPage
+                        ? t('جارٍ التحميل...')
+                        : stockQuery.isFetchNextPageError
+                          ? t('إعادة المحاولة')
+                          : t('التالي')}
                     </button>
                   </div>
                 </div>
@@ -720,7 +826,13 @@ export function InventoryPage() {
       )}
 
       {activeWorkspaceTab === 'history' && (
-        <article className="inventory-panel inventory-history-panel">
+        <article
+          className="inventory-panel inventory-history-panel"
+          id="inventory-panel-history"
+          role="tabpanel"
+          aria-labelledby="inventory-tab-history"
+          tabIndex={0}
+        >
           <div className="inventory-panel-header">
             <div className="inventory-panel-icon">
               <History size={20} />
@@ -742,17 +854,33 @@ export function InventoryPage() {
               />
             </button>
           </div>
-          {movementsQuery.isPending && (
+          {accessToken && branchId && movementsQuery.isPending && (
             <p className="inventory-empty">{t('جارٍ تحميل سجل الحركات...')}</p>
           )}
           {movementsQuery.isError && (
-            <p className="inventory-error" role="alert">
-              {t(movementsQuery.error.message)}
-            </p>
+            <div className="inventory-error inventory-query-error" role="alert">
+              <span>{t(movementsQuery.error.message)}</span>
+              <button
+                className="inventory-secondary-button"
+                type="button"
+                onClick={() =>
+                  void (movementsQuery.isFetchNextPageError
+                    ? movementsQuery.fetchNextPage()
+                    : movementsQuery.refetch())
+                }
+                disabled={movementsQuery.isFetching}
+              >
+                {movementsQuery.isFetching ? t('جارٍ التحميل...') : t('إعادة المحاولة')}
+              </button>
+            </div>
           )}
-          {!movementsQuery.isPending && !movementsQuery.isError && movementRows.length === 0 && (
-            <p className="inventory-empty">{t('لا توجد حركات مسجلة لهذا الفرع بعد.')}</p>
-          )}
+          {accessToken &&
+            branchId &&
+            !movementsQuery.isPending &&
+            !movementsQuery.isError &&
+            movementRows.length === 0 && (
+              <p className="inventory-empty">{t('لا توجد حركات مسجلة لهذا الفرع بعد.')}</p>
+            )}
           {!!movementRows.length && (
             <>
               <div className="inventory-movement-list inventory-movement-history-list">
@@ -813,8 +941,13 @@ export function InventoryPage() {
                       if (movementPageIndex + 1 < movementPages.length)
                         setMovementPageIndex((page) => page + 1);
                       else if (movementsQuery.hasNextPage) {
-                        await movementsQuery.fetchNextPage();
-                        setMovementPageIndex((page) => page + 1);
+                        const result = await movementsQuery.fetchNextPage();
+                        if (
+                          !result.isError &&
+                          (result.data?.pages.length ?? 0) > movementPageIndex + 1
+                        ) {
+                          setMovementPageIndex((page) => page + 1);
+                        }
                       }
                     }}
                     disabled={
@@ -823,7 +956,11 @@ export function InventoryPage() {
                       movementsQuery.isFetchingNextPage
                     }
                   >
-                    {movementsQuery.isFetchingNextPage ? t('جارٍ التحميل...') : t('التالي')}
+                    {movementsQuery.isFetchingNextPage
+                      ? t('جارٍ التحميل...')
+                      : movementsQuery.isFetchNextPageError
+                        ? t('إعادة المحاولة')
+                        : t('التالي')}
                   </button>
                 </div>
               </div>
@@ -832,8 +969,14 @@ export function InventoryPage() {
         </article>
       )}
 
-      {activeWorkspaceTab === 'movement' && canManage && (
-        <div className="inventory-form-view">
+      {activeWorkspaceTab === 'movement' && accessToken && branchId && canManage && (
+        <div
+          className="inventory-form-view"
+          id="inventory-panel-movement"
+          role="tabpanel"
+          aria-labelledby="inventory-tab-movement"
+          tabIndex={0}
+        >
           <article className="inventory-panel">
             <div className="inventory-panel-header">
               <div className="inventory-panel-icon">
@@ -948,32 +1091,32 @@ export function InventoryPage() {
 
       {(activeWorkspaceTab === 'operations' || activeWorkspaceTab === 'adjustments') &&
         accessToken && (
-          <InventoryOperations
-            tenantId={tenantId}
-            basePath={basePath}
-            authUserId={authUserId}
-            accessToken={accessToken}
-            branchId={branchId}
-            vertical={vertical}
-            branches={branches}
-            stockItems={allStockItems.map((item) => ({
-              productId: item.productId,
-              variantId: item.variantId,
-              name: item.name,
-              unitCode: item.unitCode,
-              quantityOnHand: item.quantityOnHand,
-            }))}
-            canManage={canManage}
-            canApprove={
-              ['owner', 'admin', 'manager'].includes(current.role) &&
-              ['trialing', 'active'].includes(current.tenant.status)
-            }
-            initialPanel={activeWorkspaceTab === 'adjustments' ? 'adjustments' : 'transfers'}
-            onInventoryChanged={() => {
-              void queryClient.invalidateQueries({ queryKey: stockKey });
-              void queryClient.invalidateQueries({ queryKey: movementsKey });
-            }}
-          />
+          <div
+            id={`inventory-panel-${activeWorkspaceTab}`}
+            role="tabpanel"
+            aria-labelledby={`inventory-tab-${activeWorkspaceTab}`}
+            tabIndex={0}
+          >
+            <InventoryOperations
+              tenantId={tenantId}
+              basePath={basePath}
+              authUserId={authUserId}
+              accessToken={accessToken}
+              branchId={branchId}
+              vertical={vertical}
+              branches={branches}
+              canManage={canManage}
+              canApprove={
+                ['owner', 'admin', 'manager'].includes(current.role) &&
+                ['trialing', 'active'].includes(current.tenant.status)
+              }
+              initialPanel={activeWorkspaceTab === 'adjustments' ? 'adjustments' : 'transfers'}
+              onInventoryChanged={() => {
+                void queryClient.invalidateQueries({ queryKey: stockKey });
+                void queryClient.invalidateQueries({ queryKey: movementsKey });
+              }}
+            />
+          </div>
         )}
     </section>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { announceWorkerReady, WORKER_READY_MESSAGE } from '../src/startup';
+import { announceWorkerReady, WORKER_READY_MESSAGE } from '../src/startup.js';
 
 describe('Worker startup', () => {
   it('announces readiness once using the expected message', () => {

@@ -1060,3 +1060,13 @@ footer span {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Restore natural document scrolling for dense workspaces on compact viewports. */
+@media (max-width: 760px) {
+  .main:has(.catalog-page),
+  .main:has(.inventory-page) {
+    height: auto;
+    min-height: calc(100dvh - 130px);
+    overflow: visible;
+  }
+}

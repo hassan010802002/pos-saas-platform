@@ -1642,3 +1642,92 @@
 .inventory-history-footer {
   flex: 0 0 auto;
 }
+
+/* Warehouse workspace refinement: calmer tab states, clearer focus and mobile flow. */
+.inventory-workspace-tabs [role='tab'] {
+  min-height: 42px;
+  border-radius: 10px;
+}
+.inventory-workspace-tabs [role='tab'][aria-selected='true'] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.inventory-page [role='tabpanel']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 14px;
+}
+.inventory-stock-scroll,
+.inventory-history-panel .inventory-movement-history-list,
+.inventory-operation-list:has(.inventory-audit-card) {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+.inventory-stock-row,
+.inventory-movement-row,
+.inventory-metric-card {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+.inventory-stock-row:hover,
+.inventory-movement-row:hover {
+  background: color-mix(in srgb, var(--surface) 86%, var(--accent) 14%);
+}
+@media (max-width: 760px) {
+  .inventory-page {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .inventory-dashboard-layout,
+  .inventory-history-panel {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .inventory-dashboard-layout > .inventory-panel,
+  .inventory-history-panel {
+    display: block;
+  }
+  .inventory-stock-scroll,
+  .inventory-history-panel .inventory-movement-history-list,
+  .inventory-operation-list:has(.inventory-audit-card) {
+    max-height: none;
+    overflow: visible;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inventory-stock-row,
+  .inventory-movement-row,
+  .inventory-metric-card {
+    transition: none;
+  }
+}
+
+.inventory-page [role='tabpanel'] {
+  animation: pos-enter 220ms cubic-bezier(0.2, 0.7, 0.25, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inventory-page [role='tabpanel'] {
+    animation: none;
+  }
+}
+
+.inventory-query-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.inventory-query-error > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.inventory-query-error .inventory-secondary-button {
+  flex: 0 0 auto;
+}
