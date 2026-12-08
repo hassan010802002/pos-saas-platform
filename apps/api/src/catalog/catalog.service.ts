@@ -1,4 +1,5 @@
 import {
+  Inject,
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -61,7 +62,9 @@ export function encodeCatalogCursor(cursor: ProductCursor): string {
 
 @Injectable()
 export class CatalogService {
-  constructor(private readonly clients: SupabaseUserClientFactory) {}
+  constructor(
+    @Inject(SupabaseUserClientFactory) private readonly clients: SupabaseUserClientFactory,
+  ) {}
 
   private throwDatabaseError(error: { code?: string; message?: string }): never {
     if (error.code === '23505' || error.code === '23P01') {

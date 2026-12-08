@@ -9,5 +9,8 @@ export const environmentSchema = Joi.object({
   SUPABASE_JWKS_URL: Joi.string().uri().required(),
   // Only used to verify the default local Supabase HS256 tokens. Never configure in production.
   SUPABASE_JWT_SECRET: Joi.string().min(32).empty('').optional(),
-  REDIS_URL: Joi.string().uri().required(),
+  // Reserved for the background worker. Nothing in the API reads it yet, so it
+  // is optional: requiring an unused connection string blocked start-up for
+  // no benefit.
+  REDIS_URL: Joi.string().uri().optional(),
 });

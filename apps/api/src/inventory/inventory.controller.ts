@@ -1,4 +1,5 @@
 import {
+  Inject,
   Body,
   Controller,
   Get,
@@ -12,6 +13,12 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
+// DTO classes are imported as values on purpose: with `isolatedModules` a
+// type-only import is elided from the emitted JavaScript, and
+// `emitDecoratorMetadata` then serialises the `@Body()` / `@Query()` parameter
+// type as `Function` instead of the DTO class. The global ValidationPipe would
+// validate against that non-DTO metatype and reject every payload with
+// "an unknown value was passed to the validate function".
 import { CreateInventoryAdjustmentRequestDto } from './dto/create-inventory-adjustment-request.dto';
 import { CreateInventoryCountSessionDto } from './dto/create-inventory-count-session.dto';
 import { CreateInventoryMovementDto } from './dto/create-inventory-movement.dto';
@@ -26,7 +33,7 @@ import { UpdateReorderLevelDto } from './dto/update-reorder-level.dto';
 @ApiBearerAuth()
 @Controller({ path: 'tenants/:tenantId/inventory', version: '1' })
 export class InventoryController {
-  constructor(private readonly inventory: InventoryService) {}
+  constructor(@Inject(InventoryService) private readonly inventory: InventoryService) {}
 
   @Get('branches') listBranches(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,

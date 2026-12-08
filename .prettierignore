@@ -6,3 +6,4 @@ coverage/
 supabase/.temp/
 pnpm-lock.yaml
 *.tsbuildinfo
+.devlogs/

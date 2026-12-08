@@ -17,15 +17,15 @@
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  border: 1px solid #3a5067;
+  border: 1px solid var(--primary);
   border-radius: 10px;
   background: transparent;
-  color: #c2cfdd;
+  color: var(--primary-border);
   cursor: pointer;
 }
 .logout-button:hover:not(:disabled) {
-  border-color: #59718a;
-  background: #1c344c;
+  border-color: var(--text-muted);
+  background: var(--nav-raised);
 }
 .logout-button:disabled {
   opacity: 0.5;
@@ -34,7 +34,7 @@
 .app-auth-error {
   margin: 0 0 14px;
   padding: 11px 14px;
-  border: 1px solid #f0c8ca;
+  border: 1px solid var(--danger-border);
   border-radius: 11px;
   color: var(--danger);
   background: var(--danger-soft);
@@ -57,10 +57,10 @@
   border-radius: 8px;
   padding: 6px;
   background: transparent;
-  color: #f4f7fb;
+  color: var(--page);
   font-size: 11px;
 }
 .tenant-selector option {
-  color: #17263a;
-  background: #fff;
+  color: var(--text);
+  background: var(--surface);
 }

@@ -3,20 +3,20 @@
   display: grid;
   place-items: center;
   padding: 28px;
-  background: #f4f6fb;
-  color: #172033;
+  background: var(--page);
+  color: var(--text-strong);
 }
 .tenant-card {
   width: min(100%, 620px);
   padding: 32px;
-  border: 1px solid #e5e9f2;
+  border: 1px solid var(--surface-sunken);
   border-radius: 20px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 24px 70px rgba(22, 34, 58, 0.08);
 }
 .tenant-eyebrow {
   margin: 0 0 8px;
-  color: #5b6a83;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -24,11 +24,11 @@
 .tenant-card h1 {
   margin: 0;
   font-size: 26px;
-  color: #111827;
+  color: var(--text-strong);
 }
 .tenant-description {
   margin: 12px 0 24px;
-  color: #64748b;
+  color: var(--text-muted);
   line-height: 1.8;
   font-size: 14px;
 }
@@ -40,31 +40,31 @@
 .tenant-form-grid label {
   font-size: 13px;
   font-weight: 700;
-  color: #334155;
+  color: var(--nav-border);
 }
 .tenant-form input:not([type='checkbox']),
 .tenant-form-grid input {
   width: 100%;
   min-height: 44px;
-  border: 1px solid #d8dfeb;
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   padding: 9px 12px;
-  background: #fff;
-  color: #111827;
+  background: var(--surface);
+  color: var(--text-strong);
   outline: none;
 }
 .tenant-form input:focus {
-  border-color: #5475c8;
+  border-color: var(--info);
   box-shadow: 0 0 0 3px rgba(84, 117, 200, 0.13);
 }
 .tenant-help {
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 12px;
 }
 .tenant-form fieldset {
   margin: 10px 0 4px;
   padding: 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border);
   border-radius: 12px;
   display: flex;
   gap: 18px;
@@ -72,7 +72,7 @@
 }
 .tenant-form legend {
   padding: 0 6px;
-  color: #334155;
+  color: var(--nav-border);
   font-size: 13px;
   font-weight: 700;
 }
@@ -80,7 +80,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #334155;
+  color: var(--nav-border);
   font-size: 13px;
 }
 .tenant-form-grid {
@@ -98,7 +98,7 @@
   margin-top: 10px;
   border: 0;
   border-radius: 11px;
-  background: #263f7a;
+  background: var(--primary);
   color: white;
   font-weight: 700;
   cursor: pointer;
@@ -110,8 +110,8 @@
 .tenant-error {
   padding: 10px 12px;
   border-radius: 9px;
-  background: #fef2f2;
-  color: #991b1b;
+  background: var(--danger-soft);
+  color: var(--danger);
   font-size: 13px;
 }
 .tenant-list {
@@ -123,18 +123,18 @@
   justify-content: space-between;
   gap: 12px;
   padding: 16px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
   text-align: right;
   cursor: pointer;
 }
 .tenant-choice:hover {
-  border-color: #5475c8;
-  background: #f8faff;
+  border-color: var(--info);
+  background: var(--surface-soft);
 }
 .tenant-choice span {
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 12px;
 }
 @media (max-width: 560px) {
@@ -143,5 +143,78 @@
   }
   .tenant-form-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* POS UI refinement — compact workspace selection and onboarding. */
+.tenant-screen {
+  padding: clamp(14px, 2.2vw, 26px);
+}
+
+.tenant-card {
+  width: min(100%, 580px);
+  padding: clamp(20px, 2.6vw, 30px);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgb(22 34 58 / 6%);
+}
+
+.tenant-card h1 {
+  font-size: clamp(22px, 1.9vw, 25px);
+}
+
+.tenant-description {
+  margin: 8px 0 18px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.tenant-form {
+  gap: 7px;
+}
+
+.tenant-form > label,
+.tenant-form-grid label,
+.tenant-form legend {
+  font-size: 11px;
+}
+
+.tenant-form input:not([type='checkbox']),
+.tenant-form-grid input {
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.tenant-form fieldset {
+  margin: 7px 0 3px;
+  padding: 10px;
+  gap: 12px;
+  border-radius: 10px;
+}
+
+.tenant-form-grid {
+  gap: 9px;
+  margin-top: 6px;
+}
+
+.tenant-primary {
+  min-height: 42px;
+  margin-top: 7px;
+  border-radius: 9px;
+}
+
+.tenant-list {
+  gap: 8px;
+}
+
+.tenant-choice {
+  padding: 12px;
+  border-radius: 10px;
+}
+
+@media (max-width: 560px) {
+  .tenant-card {
+    padding: 18px;
   }
 }

@@ -6,9 +6,13 @@
   "scripts": {
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
-    "lint": "turbo run lint",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:db": "node supabase/tests/run-schema-tests.mjs",
+    "test:db:rls": "node supabase/tests/rls-isolation.test.mjs",
+    "test:db:all": "pnpm test:db && pnpm test:db:rls",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "infra:up": "docker compose up -d",
@@ -23,9 +27,15 @@
     }
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^15.15.0",
     "prettier": "3.6.2",
     "supabase": "^3.4.0",
     "turbo": "2.11.13",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.46.3"
   }
 }

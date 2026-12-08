@@ -299,11 +299,26 @@ create policy user_profiles_select_own_or_platform_admin
   );
 
 -- Grant the platform role through this trusted private allow-list.
+--
+-- The bootstrap administrator is a specific account that only exists in the
+-- environment where the platform role was granted. The table references
+-- auth.users(id), so inserting unconditionally makes this migration fail with
+-- a foreign-key violation (SQLSTATE 23503) on every fresh database - which
+-- breaks `supabase db reset`, CI, and any new environment bootstrap.
+--
+-- Guard the insert on the referenced auth user actually existing. On the
+-- environment that owns the account the grant is applied exactly as before; on
+-- any other database the statement is a no-op instead of a hard failure. The
+-- grant remains an explicit operator action, never an automatic side effect.
 insert into private.platform_super_admins (user_id, granted_by, note)
-values (
-  'ef166ef0-bae1-424b-b90a-4d87af5ad332',
+select
+  'ef166ef0-bae1-424b-b90a-4d87af5ad332'::uuid,
   null,
   'Initial platform super administrator requested by the project owner'
+where exists (
+  select 1
+  from auth.users
+  where id = 'ef166ef0-bae1-424b-b90a-4d87af5ad332'::uuid
 )
 on conflict (user_id) do nothing;
 

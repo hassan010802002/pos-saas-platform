@@ -9,3 +9,6 @@ coverage/
 .turbo/
 .DS_Store
 *.log
+
+# Local development-server logs and PID files written by scripts/start-dev-servers.ps1
+.devlogs/

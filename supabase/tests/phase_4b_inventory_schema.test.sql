@@ -42,6 +42,11 @@ begin
     raise exception 'Missing Phase 4B columns: %', array_to_string(v_missing_columns, ', ');
   end if;
 
+  -- The privileged implementation lives in the `private` schema as a SECURITY
+  -- DEFINER function; `public` exposes a thin wrapper with a pinned
+  -- search_path. This asserts the security property (the definer body is not
+  -- reachable through the Data API and cannot be hijacked via search_path)
+  -- rather than requiring the wrapper itself to be SECURITY DEFINER.
   select array_agg(expected.function_name)
     into v_missing_functions
   from (values
@@ -57,6 +62,12 @@ begin
     select 1 from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public'
+      and p.proname = expected.function_name
+      and coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=""%'
+  ) or not exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
       and p.proname = expected.function_name
       and p.prosecdef
       and coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=""%'

@@ -2,7 +2,7 @@ name: POS Platform CI
 
 on:
   push:
-    branches: [main, 'phase-2/**', 'phase-3/**', 'phase-4/**']
+    branches: [main, 'phase-*/**']
   pull_request:
     branches: [main]
 
@@ -42,6 +42,44 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r typecheck
+      - run: pnpm lint
+      - run: pnpm format:check
       - run: pnpm -r test
       - run: pnpm -r build
       - run: pnpm audit
+
+  # The database contract used to be unverified: the SQL verification scripts
+  # existed but nothing ever executed them. This job applies every migration to
+  # a real PostgreSQL instance, runs the schema/RLS verification scripts, and
+  # then exercises tenant isolation over HTTP with genuine user JWTs.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - uses: pnpm/action-setup@v6.1.0
+        with:
+          version: 12.25.1
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Start the local Supabase stack
+        # The stack must include GoTrue (auth) and PostgREST: the isolation
+        # test drives real sign-ups and queries the Data API with real JWTs.
+        run: supabase start --exclude storage,imgproxy,vector,studio,edge-runtime,logflare,realtime
+
+      - name: Apply every migration to a clean database
+        run: supabase db reset
+
+      - name: Run the schema and RLS verification scripts
+        run: pnpm test:db:all

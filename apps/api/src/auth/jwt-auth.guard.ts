@@ -1,4 +1,10 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  Inject,
+  type CanActivate,
+  type ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_ROUTE } from './auth.constants';
 import type { AuthenticatedRequest } from './authenticated-request';
@@ -7,8 +13,8 @@ import { SupabaseJwtVerifier } from './supabase-jwt-verifier.service';
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
-    private readonly reflector: Reflector,
-    private readonly verifier: SupabaseJwtVerifier,
+    @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(SupabaseJwtVerifier) private readonly verifier: SupabaseJwtVerifier,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {

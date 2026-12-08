@@ -50,6 +50,42 @@ begin
     raise exception 'Product/category links must be changed only through approved commands';
   end if;
 
+  -- The DELETE privilege was revoked in 20261206190000; no policy may put it
+  -- back. A direct DELETE policy would re-open the write surface that the
+  -- approved command is supposed to own exclusively.
+  if exists (
+    select 1
+    from pg_catalog.pg_policy p
+    join pg_catalog.pg_class c on c.oid = p.polrelid
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'catalog_product_categories'
+      and p.polcmd = 'd'
+  ) then
+    raise exception 'Product/category links must not expose a direct DELETE policy';
+  end if;
+
+  -- The approved command must remain the single mutation path, implemented as
+  -- a private SECURITY DEFINER function behind a pinned-search_path wrapper.
+  if not exists (
+    select 1
+    from pg_catalog.pg_proc p
+    join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.proname = 'update_catalog_product_with_categories'
+      and p.prosecdef
+      and coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=""%'
+  ) or not exists (
+    select 1
+    from pg_catalog.pg_proc p
+    join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'update_catalog_product_with_categories'
+      and coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=""%'
+  ) then
+    raise exception 'The approved product/category command must be a private definer behind a public wrapper';
+  end if;
+
   if not has_table_privilege('authenticated', 'public.catalog_product_categories', 'INSERT') then
     raise exception 'Authenticated role cannot create product/category links';
   end if;

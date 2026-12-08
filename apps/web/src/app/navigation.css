@@ -9,19 +9,29 @@
   font-size: 12px;
   font-weight: 600;
   text-align: right;
+  text-decoration: none;
   cursor: pointer;
 }
 .sidebar nav .nav-item.active {
-  border-color: #28605d;
-  background: #173d43;
-  color: #a5eadb;
+  border-color: var(--nav-active-border);
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+}
+/* Planned modules are reachable routes, not disabled controls: they are
+   de-emphasised rather than blocked. */
+.sidebar nav .nav-item[data-planned='true'] {
+  opacity: 0.62;
+}
+.sidebar nav .nav-item[data-planned='true']:hover,
+.sidebar nav .nav-item[data-planned='true']:focus-visible {
+  opacity: 1;
 }
 .sidebar nav .nav-item:disabled {
   opacity: 0.42;
   cursor: not-allowed;
 }
 .sidebar nav .nav-item:focus-visible {
-  outline: 2px solid #8ee0d0;
+  outline: 2px solid var(--focus-outline);
   outline-offset: 2px;
 }
 

@@ -1,8 +1,8 @@
 import { UnauthorizedException, type ExecutionContext } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import { type Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import { JwtAuthGuard } from './jwt-auth.guard';
-import { SupabaseJwtVerifier } from './supabase-jwt-verifier.service';
+import { type SupabaseJwtVerifier } from './supabase-jwt-verifier.service';
 import type { AuthenticatedUser } from './authenticated-user';
 
 const verifiedUser: AuthenticatedUser = {

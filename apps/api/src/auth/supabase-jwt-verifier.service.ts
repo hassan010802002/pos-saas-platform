@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify } from 'jose';
 import type { AuthenticatedUser } from './authenticated-user';
@@ -10,7 +10,7 @@ export class SupabaseJwtVerifier {
   private readonly localJwtSecret?: Uint8Array;
   private readonly allowLocalHs256: boolean;
 
-  constructor(config: ConfigService) {
+  constructor(@Inject(ConfigService) config: ConfigService) {
     const jwksUrl = new URL(config.getOrThrow<string>('SUPABASE_JWKS_URL'));
     const supabaseUrl = new URL(config.getOrThrow<string>('SUPABASE_URL'));
     const appEnv = config.get<string>('APP_ENV') ?? 'local';

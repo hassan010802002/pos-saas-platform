@@ -1,4 +1,5 @@
 import {
+  Inject,
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -11,7 +12,9 @@ import type { CreateTenantDto } from './dto/create-tenant.dto';
 
 @Injectable()
 export class TenantsService {
-  constructor(private readonly clients: SupabaseUserClientFactory) {}
+  constructor(
+    @Inject(SupabaseUserClientFactory) private readonly clients: SupabaseUserClientFactory,
+  ) {}
 
   async listForUser(userId: string, accessToken: string) {
     const supabase = this.clients.create(accessToken);
